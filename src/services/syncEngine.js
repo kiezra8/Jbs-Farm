@@ -195,7 +195,7 @@ export async function addToSyncQueue(table, operation, recordId, data) {
   }
 }
 
-// ─── Push all pending local changes up to Firebase ────────────────
+// ─── Push all pending local changes up to Firebase (batched) ──────────────
 export async function processSyncQueue() {
   if (!firestore) return
   const store = useSyncStore.getState()
@@ -210,22 +210,68 @@ export async function processSyncQueue() {
   store.setSyncing(true)
   store.setSyncError(null)
 
+  const BATCH_LIMIT = 500 // Firestore max ops per batch
+
   try {
-    for (const item of pending) {
-      try {
-        if (item.operation === 'upsert') {
+    // Split into upserts and deletes
+    const upserts = pending.filter(i => i.operation === 'upsert')
+    const deletes = pending.filter(i => i.operation === 'delete')
+
+    // ── Process upserts in batches of BATCH_LIMIT ──────────────────
+    for (let i = 0; i < upserts.length; i += BATCH_LIMIT) {
+      const chunk = upserts.slice(i, i + BATCH_LIMIT)
+      const batch = writeBatch(firestore)
+      const batchItems = []
+
+      for (const item of chunk) {
+        try {
           const data = JSON.parse(item.data)
           if (!data) continue
-          await setDoc(doc(firestore, item.table, String(item.recordId)), data, { merge: true })
-        } else if (item.operation === 'delete') {
-          await deleteDoc(doc(firestore, item.table, String(item.recordId)))
+          batch.set(doc(firestore, item.table, String(item.recordId)), data, { merge: true })
+          batchItems.push(item)
+        } catch (parseErr) {
+          // Bad JSON — mark as error so we don't retry forever
+          await db.syncQueue.update(item.id, { status: 'error', error: 'Bad data' })
         }
+      }
 
-        await db.syncQueue.update(item.id, { status: 'synced' })
-        store.decrementQueue()
+      if (batchItems.length > 0) {
+        try {
+          await batch.commit()
+          for (const item of batchItems) {
+            await db.syncQueue.update(item.id, { status: 'synced' })
+            store.decrementQueue()
+          }
+        } catch (e) {
+          console.error('Batch upsert failed:', e.message)
+          for (const item of batchItems) {
+            await db.syncQueue.update(item.id, { status: 'error', error: e.message })
+          }
+          store.setSyncError(e.message)
+        }
+      }
+    }
+
+    // ── Process deletes in batches of BATCH_LIMIT ──────────────────
+    for (let i = 0; i < deletes.length; i += BATCH_LIMIT) {
+      const chunk = deletes.slice(i, i + BATCH_LIMIT)
+      const batch = writeBatch(firestore)
+
+      for (const item of chunk) {
+        batch.delete(doc(firestore, item.table, String(item.recordId)))
+      }
+
+      try {
+        await batch.commit()
+        for (const item of chunk) {
+          await db.syncQueue.update(item.id, { status: 'synced' })
+          store.decrementQueue()
+        }
       } catch (e) {
-        console.error(`Sync failed for [${item.table}] id=${item.recordId}:`, e.message)
-        await db.syncQueue.update(item.id, { status: 'error', error: e.message })
+        console.error('Batch delete failed:', e.message)
+        for (const item of chunk) {
+          await db.syncQueue.update(item.id, { status: 'error', error: e.message })
+        }
         store.setSyncError(e.message)
       }
     }

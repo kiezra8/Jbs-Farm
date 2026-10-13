@@ -22,7 +22,7 @@ export default function Milk() {
   const [editingRecord, setEditingRecord] = useState(null)
   const [editingRow, setEditingRow] = useState(null)
 
-  const initialForm = { animalId: '', date: format(new Date(), 'yyyy-MM-dd'), morning: '', afternoon: '', evening: '', calvesAmount: '', focusSession: 'morning' }
+  const initialForm = { animalId: '', date: format(new Date(), 'yyyy-MM-dd'), morning: '', afternoon: '', evening: '', morningCalves: '', afternoonCalves: '', eveningCalves: '', focusSession: 'morning' }
   const [formData, setFormData] = useState(initialForm)
   const [isSaving, setIsSaving] = useState(false)
   const [selectedDateFilter, setSelectedDateFilter] = useState(format(new Date(), 'yyyy-MM-dd'))
@@ -761,7 +761,9 @@ export default function Milk() {
       morning: row.Morning > 0 ? String(row.Morning) : '',
       afternoon: row.Afternoon > 0 ? String(row.Afternoon) : '',
       evening: row.Evening > 0 ? String(row.Evening) : '',
-      calvesAmount: row.calvesAmount > 0 ? String(row.calvesAmount) : '',
+      morningCalves: row.records?.Morning?.calvesAmount > 0 ? String(row.records.Morning.calvesAmount) : '',
+      afternoonCalves: row.records?.Afternoon?.calvesAmount > 0 ? String(row.records.Afternoon.calvesAmount) : '',
+      eveningCalves: row.records?.Evening?.calvesAmount > 0 ? String(row.records.Evening.calvesAmount) : '',
       focusSession
     })
     setIsModalOpen(true)
@@ -776,7 +778,6 @@ export default function Milk() {
     const existingMorning = records.find(r => String(r.animalId) === String(c.id) && r.date === targetDate && r.session === 'Morning')
     const existingAfternoon = records.find(r => String(r.animalId) === String(c.id) && r.date === targetDate && r.session === 'Afternoon')
     const existingEvening = records.find(r => String(r.animalId) === String(c.id) && r.date === targetDate && r.session === 'Evening')
-    const totalCalves = (existingMorning?.calvesAmount || 0) + (existingAfternoon?.calvesAmount || 0) + (existingEvening?.calvesAmount || 0)
 
     setFormData({
       ...formData,
@@ -784,7 +785,9 @@ export default function Milk() {
       morning: existingMorning?.amount ? String(existingMorning.amount) : '',
       afternoon: existingAfternoon?.amount ? String(existingAfternoon.amount) : '',
       evening: existingEvening?.amount ? String(existingEvening.amount) : '',
-      calvesAmount: totalCalves > 0 ? String(totalCalves) : ''
+      morningCalves: existingMorning?.calvesAmount > 0 ? String(existingMorning.calvesAmount) : '',
+      afternoonCalves: existingAfternoon?.calvesAmount > 0 ? String(existingAfternoon.calvesAmount) : '',
+      eveningCalves: existingEvening?.calvesAmount > 0 ? String(existingEvening.calvesAmount) : '',
     })
     setCowTypeQuery('')
   }
@@ -797,7 +800,6 @@ export default function Milk() {
     const existingMorning = records.find(r => String(r.animalId) === String(formData.animalId) && r.date === newDate && r.session === 'Morning')
     const existingAfternoon = records.find(r => String(r.animalId) === String(formData.animalId) && r.date === newDate && r.session === 'Afternoon')
     const existingEvening = records.find(r => String(r.animalId) === String(formData.animalId) && r.date === newDate && r.session === 'Evening')
-    const totalCalves = (existingMorning?.calvesAmount || 0) + (existingAfternoon?.calvesAmount || 0) + (existingEvening?.calvesAmount || 0)
 
     setFormData({
       ...formData,
@@ -805,7 +807,9 @@ export default function Milk() {
       morning: existingMorning?.amount ? String(existingMorning.amount) : '',
       afternoon: existingAfternoon?.amount ? String(existingAfternoon.amount) : '',
       evening: existingEvening?.amount ? String(existingEvening.amount) : '',
-      calvesAmount: totalCalves > 0 ? String(totalCalves) : ''
+      morningCalves: existingMorning?.calvesAmount > 0 ? String(existingMorning.calvesAmount) : '',
+      afternoonCalves: existingAfternoon?.calvesAmount > 0 ? String(existingAfternoon.calvesAmount) : '',
+      eveningCalves: existingEvening?.calvesAmount > 0 ? String(existingEvening.calvesAmount) : '',
     })
   }
 
@@ -850,12 +854,10 @@ export default function Milk() {
     const targetDate = formData.date || selectedDateFilter
 
     const sessionInputs = [
-      { session: 'Morning', val: Number(formData.morning) || 0 },
-      { session: 'Afternoon', val: Number(formData.afternoon) || 0 },
-      { session: 'Evening', val: Number(formData.evening) || 0 }
+      { session: 'Morning', val: Number(formData.morning) || 0, calves: Number(formData.morningCalves) || 0 },
+      { session: 'Afternoon', val: Number(formData.afternoon) || 0, calves: Number(formData.afternoonCalves) || 0 },
+      { session: 'Evening', val: Number(formData.evening) || 0, calves: Number(formData.eveningCalves) || 0 },
     ]
-
-    const totalCalves = Number(formData.calvesAmount) || 0
 
     // Filter existing records for this cow on this date
     const cowDateRecords = records.filter(r => String(r.animalId) === String(formData.animalId) && r.date === targetDate)
@@ -868,30 +870,24 @@ export default function Milk() {
     setCowTypeQuery('')
 
     try {
-      let calvesAssigned = false
       for (const item of sessionInputs) {
         const existing = cowDateRecords.filter(r => r.session === item.session)
-        const calvesForThis = !calvesAssigned && item.val > 0 ? totalCalves : 0
-        if (item.val > 0) calvesAssigned = true
 
         if (item.val > 0) {
           if (existing.length > 0) {
-            // Update primary existing record with correct amount
             await updateRecord(existing[0].id, {
               amount: item.val,
-              calvesAmount: calvesForThis,
+              calvesAmount: item.calves,
               animalId: formData.animalId,
               tagNumber,
               animalName,
               date: targetDate,
               session: item.session
             })
-            // Clean up any extra duplicate records from past accidental double-entries
             for (let i = 1; i < existing.length; i++) {
               await deleteRecord(existing[i].id)
             }
           } else {
-            // Add new record for this session
             await addRecord({
               animalId: formData.animalId,
               tagNumber,
@@ -899,11 +895,10 @@ export default function Milk() {
               date: targetDate,
               session: item.session,
               amount: item.val,
-              calvesAmount: calvesForThis
+              calvesAmount: item.calves
             })
           }
         } else {
-          // If amount was cleared or set to 0, clean up any existing records for that session
           for (const r of existing) {
             await deleteRecord(r.id)
           }
@@ -1890,83 +1885,109 @@ export default function Milk() {
               <>
                 <div className="col-span-2 space-y-2">
                   <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-300">Milking Times (Direct Yield Entry)</label>
-                    <span className="text-[11px] text-slate-400">Directly set Morning, Afternoon, or Evening</span>
+                    <label className="block text-xs font-semibold text-slate-300">Milking Sessions</label>
+                    <span className="text-[11px] text-slate-400">Yield + calves given per session</span>
                   </div>
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl focus-within:ring-2 focus-within:ring-emerald-400 transition-all">
-                      <label className="block text-xs font-bold text-emerald-300 mb-1 flex items-center justify-between">
-                        <span>🌅 Morning</span>
-                        <span className="text-[10px] text-emerald-400/80 font-normal">Liters</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        placeholder="0.0"
-                        className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-emerald-400"
-                        value={formData.morning}
-                        onChange={e => setFormData({ ...formData, morning: e.target.value })}
-                        autoFocus={formData.focusSession === 'morning'}
-                      />
+
+                    {/* Morning */}
+                    <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl space-y-2">
+                      <span className="block text-xs font-bold text-emerald-300">🌅 Morning</span>
+                      <div>
+                        <label className="block text-[10px] text-emerald-400/80 mb-1">Yield (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-emerald-400"
+                          value={formData.morning}
+                          onChange={e => setFormData({ ...formData, morning: e.target.value })}
+                          autoFocus={formData.focusSession === 'morning'}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
+                          value={formData.morningCalves}
+                          onChange={e => setFormData({ ...formData, morningCalves: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    <div className="bg-amber-500/10 border border-amber-500/30 p-2.5 rounded-xl focus-within:ring-2 focus-within:ring-amber-400 transition-all">
-                      <label className="block text-xs font-bold text-amber-300 mb-1 flex items-center justify-between">
-                        <span>☀️ Afternoon</span>
-                        <span className="text-[10px] text-amber-400/80 font-normal">Liters</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        placeholder="0.0"
-                        className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-amber-400"
-                        value={formData.afternoon}
-                        onChange={e => setFormData({ ...formData, afternoon: e.target.value })}
-                        autoFocus={formData.focusSession === 'afternoon'}
-                      />
+                    {/* Afternoon */}
+                    <div className="bg-amber-500/10 border border-amber-500/30 p-2.5 rounded-xl space-y-2">
+                      <span className="block text-xs font-bold text-amber-300">☀️ Afternoon</span>
+                      <div>
+                        <label className="block text-[10px] text-amber-400/80 mb-1">Yield (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-amber-400"
+                          value={formData.afternoon}
+                          onChange={e => setFormData({ ...formData, afternoon: e.target.value })}
+                          autoFocus={formData.focusSession === 'afternoon'}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
+                          value={formData.afternoonCalves}
+                          onChange={e => setFormData({ ...formData, afternoonCalves: e.target.value })}
+                        />
+                      </div>
                     </div>
 
-                    <div className="bg-blue-500/10 border border-blue-500/30 p-2.5 rounded-xl focus-within:ring-2 focus-within:ring-blue-400 transition-all">
-                      <label className="block text-xs font-bold text-blue-300 mb-1 flex items-center justify-between">
-                        <span>🌙 Evening</span>
-                        <span className="text-[10px] text-blue-400/80 font-normal">Liters</span>
-                      </label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="0"
-                        placeholder="0.0"
-                        className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-blue-400"
-                        value={formData.evening}
-                        onChange={e => setFormData({ ...formData, evening: e.target.value })}
-                        autoFocus={formData.focusSession === 'evening'}
-                      />
+                    {/* Evening */}
+                    <div className="bg-blue-500/10 border border-blue-500/30 p-2.5 rounded-xl space-y-2">
+                      <span className="block text-xs font-bold text-blue-300">🌙 Evening</span>
+                      <div>
+                        <label className="block text-[10px] text-blue-400/80 mb-1">Yield (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-white/10 rounded-lg px-2.5 py-1.5 text-white font-semibold text-sm outline-none focus:border-blue-400"
+                          value={formData.evening}
+                          onChange={e => setFormData({ ...formData, evening: e.target.value })}
+                          autoFocus={formData.focusSession === 'evening'}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <input
+                          type="number" step="0.1" min="0" placeholder="0.0"
+                          className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
+                          value={formData.eveningCalves}
+                          onChange={e => setFormData({ ...formData, eveningCalves: e.target.value })}
+                        />
+                      </div>
                     </div>
+
                   </div>
                 </div>
 
-                <div className="col-span-1">
-                  <label className="block text-xs font-medium text-slate-400 mb-1">🍼 Daily Total Given to Calves (L)</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    min="0"
-                    className="input-field"
-                    value={formData.calvesAmount}
-                    onChange={e => setFormData({ ...formData, calvesAmount: e.target.value })}
-                    placeholder="0.0"
-                  />
-                  <p className="text-[10px] text-slate-500 mt-1">Total milk for all calves today (all sessions combined)</p>
-                </div>
-
-                <div className="col-span-1 flex flex-col justify-end">
-                  <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-slate-400">Total Day Yield:</span>
-                    <span className="text-base font-bold text-emerald-400">
-                      {((Number(formData.morning) || 0) + (Number(formData.afternoon) || 0) + (Number(formData.evening) || 0)).toFixed(1)} L
-                    </span>
+                <div className="col-span-2">
+                  <div className="grid grid-cols-3 gap-3">
+                    <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 flex items-center justify-between">
+                      <span className="text-[11px] text-slate-400">Total Yield</span>
+                      <span className="text-sm font-bold text-emerald-400">
+                        {((Number(formData.morning) || 0) + (Number(formData.afternoon) || 0) + (Number(formData.evening) || 0)).toFixed(1)} L
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-rose-500/5 border border-rose-500/20 flex items-center justify-between">
+                      <span className="text-[11px] text-slate-400">Total Calves</span>
+                      <span className="text-sm font-bold text-rose-400">
+                        {((Number(formData.morningCalves) || 0) + (Number(formData.afternoonCalves) || 0) + (Number(formData.eveningCalves) || 0)).toFixed(1)} L
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-teal-500/5 border border-teal-500/20 flex items-center justify-between">
+                      <span className="text-[11px] text-slate-400">Net Available</span>
+                      <span className="text-sm font-bold text-teal-400">
+                        {Math.max(0,
+                          ((Number(formData.morning) || 0) + (Number(formData.afternoon) || 0) + (Number(formData.evening) || 0)) -
+                          ((Number(formData.morningCalves) || 0) + (Number(formData.afternoonCalves) || 0) + (Number(formData.eveningCalves) || 0))
+                        ).toFixed(1)} L
+                      </span>
+                    </div>
                   </div>
                 </div>
               </>
