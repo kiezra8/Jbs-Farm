@@ -42,6 +42,7 @@ export default function Sacco() {
     deleteInvestorRecord,
     importSmartExcel,
     restoreCleanDatabase,
+    clearDatabase,
     toggleInvestorType
   } = useSaccoStore()
 
@@ -70,6 +71,7 @@ export default function Sacco() {
   
   const [isDeleteOpen, setIsDeleteOpen] = useState(false)
   const [isTxDeleteOpen, setIsTxDeleteOpen] = useState(false)
+  const [isClearAllOpen, setIsClearAllOpen] = useState(false)
   const [selectedItem, setSelectedItem] = useState(null)
   
   // Search & Filters
@@ -357,13 +359,14 @@ export default function Sacco() {
   const updateInvestorField = (field, val) => {
     setInvestorForm(prev => {
       const updated = { ...prev, [field]: val }
-      const prog = Number(field === 'programAmount' ? val : updated.programAmount) || 8000000
+      const prog = 8000000 // Strictly 8M per unit
       const paid = Number(field === 'investmentAmount' ? val : updated.investmentAmount) || 0
       const bal = Math.max(0, prog - paid)
       const status = (bal === 0 && paid > 0) ? 'CLEARED' : (field === 'status' ? val : (updated.status || 'PENDING'))
 
       return {
         ...updated,
+        programAmount: prog,
         balance: bal,
         status
       }
@@ -841,6 +844,13 @@ export default function Sacco() {
             title="Refresh and sync local database with clean cloud records"
           >
             <ArrowRightLeft size={14} /> Sync Cloud
+          </button>
+          <button 
+            onClick={() => setIsClearAllOpen(true)} 
+            className="btn-secondary text-rose-400 border border-rose-500/40 hover:bg-rose-500/10 flex items-center gap-1.5 py-1.5 px-3 text-xs font-medium"
+            title="Completely delete all SACCO data locally and in cloud to start from scratch"
+          >
+            <Trash2 size={14} className="text-rose-400" /> Delete All SACCO Data
           </button>
         </div>
       </div>
@@ -1579,54 +1589,16 @@ export default function Sacco() {
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1.5">TARGET PROGRAM AMOUNT (UGX) *</label>
-            <div className="grid grid-cols-3 gap-2 mb-2">
-              <button
-                type="button"
-                onClick={() => updateInvestorField('programAmount', 8000000)}
-                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
-                  Number(investorForm.programAmount) === 8000000
-                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
-                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span className="block text-sm">8,000,000</span>
-                <span className="text-[10px] font-normal text-slate-400">1 Unit / Single</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateInvestorField('programAmount', 16000000)}
-                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
-                  Number(investorForm.programAmount) === 16000000
-                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
-                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span className="block text-sm">16,000,000</span>
-                <span className="text-[10px] font-normal text-slate-400">2 Units / Double</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateInvestorField('programAmount', 4000000)}
-                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
-                  Number(investorForm.programAmount) === 4000000
-                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
-                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
-                }`}
-              >
-                <span className="block text-sm">4,000,000</span>
-                <span className="text-[10px] font-normal text-slate-400">Paired (50% Share)</span>
-              </button>
+            <label className="text-xs font-semibold text-slate-400 block mb-1">PROGRAM UNIT (UGX) *</label>
+            <div className="p-3 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between">
+              <div>
+                <span className="text-base font-bold text-purple-200 block font-mono">8,000,000 UGX</span>
+                <span className="text-[11px] text-slate-400">Investment Club Standard Cattle Unit</span>
+              </div>
+              <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-bold">
+                1 Unit = 8M
+              </span>
             </div>
-            <input
-              required
-              type="number"
-              step="500000"
-              className="input-field w-full font-mono text-purple-300 text-xs"
-              value={investorForm.programAmount || ''}
-              onChange={e => updateInvestorField('programAmount', e.target.value)}
-              placeholder="Or enter custom target amount..."
-            />
           </div>
 
           <div>
@@ -1667,7 +1639,7 @@ export default function Sacco() {
 
           <div className="p-3 bg-slate-800/40 rounded-xl border border-white/5 text-[11px] text-slate-400 space-y-1">
             <span className="font-semibold text-slate-300 block">SACCO vs Investment Club Integrity:</span>
-            <span>Investment Club targets (8M, 16M, or 4M paired) are dedicated to the cattle program. Investors do NOT pay 50,000 UGX SACCO admin fees or monthly savings unless they are registered members in Financial Year 1 or 2.</span>
+            <span>Investment Club program is strictly 8,000,000 UGX per unit. Investors do NOT pay 50,000 UGX SACCO admin fees or monthly savings unless they are registered members in Financial Year 1 or 2.</span>
           </div>
 
           <div className="pt-2 flex justify-end gap-2">
@@ -1773,6 +1745,20 @@ export default function Sacco() {
           }
           setIsDeleteOpen(false)
           setSelectedItem(null)
+        }}
+      />
+
+      {/* Delete All SACCO Data Confirmation Dialog */}
+      <ConfirmDialog
+        isOpen={isClearAllOpen}
+        onClose={() => setIsClearAllOpen(false)}
+        title="Delete All SACCO Data"
+        message="Are you sure you want to completely delete all SACCO records (Financial Year 1, Financial Year 2, and Investment Club)? This will wipe both local storage and the cloud database clean so you can import your Excel files fresh from a blank slate. (This does NOT touch cattle, milk, breeding, or farm finances)."
+        confirmText="Yes, Delete Everything"
+        onConfirm={async () => {
+          await clearDatabase()
+          setIsClearAllOpen(false)
+          alert('All SACCO data has been completely deleted. You now have a clean slate to import your files.')
         }}
       />
 

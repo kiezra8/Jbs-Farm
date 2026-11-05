@@ -1787,7 +1787,7 @@ export const useSaccoStore = create((set, get) => ({
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
     const name = cleanName(data.name || 'New Investor')
-    const programAmt = Number(data.programAmount || data.program) || 8000000
+    const programAmt = 8000000 // Strictly 8M per unit
     const paidAmt = Number(data.investmentAmount || data.paid) || 0
     const balanceAmt = Number(data.balance !== undefined ? data.balance : Math.max(0, programAmt - paidAmt))
     const statusVal = String(data.status || (balanceAmt === 0 && paidAmt > 0 ? 'CLEARED' : 'PENDING')).trim()
@@ -2164,16 +2164,8 @@ export const useSaccoStore = create((set, get) => ({
             membersToPutMap.set(newId, member)
           }
 
-          const rawProg = parseAmount(row[progCol])
           const paid = parseAmount(row[paidCol])
-          
-          // Target: 8M, 16M, or 4M (paired half share)
-          let program = rawProg
-          if (!program || program === 0) {
-            if (paid > 8000000) program = 16000000
-            else if (paid === 4000000 && (rawUpper.includes('&') || rawUpper.includes('PAIR') || rawUpper.includes('HALF'))) program = 4000000
-            else program = 8000000
-          }
+          const program = 8000000 // Strictly 8M per unit
 
           const balance = parseAmount(row[balCol]) || Math.max(0, program - paid)
           const status = String(row[statusCol] || (balance === 0 && paid > 0 ? 'CLEARED' : 'PENDING')).trim()

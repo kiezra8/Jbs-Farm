@@ -206,8 +206,8 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
   const handleSaveInvestorConfig = async (e) => {
     e.preventDefault()
     const isPaired = !!investorData.pairedWith
-    const units = Number(investorUnits) || 1
-    const rawTarget = units * 8000000
+    const units = 1
+    const rawTarget = 8000000
     const targetAmount = isPaired ? rawTarget / 2 : rawTarget
     
     if (memberInvestor) {
@@ -545,15 +545,11 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                   </select>
                 </div>
                 <div className="col-span-2">
-                  <label className="block text-xs font-medium text-slate-400 mb-1">Units (1 Unit = 8M)</label>
-                  <select className="input-field" value={investorUnits} onChange={e => setInvestorUnits(e.target.value)}>
-                    <option value="1">1 Unit (8M)</option>
-                    <option value="2">2 Units (16M)</option>
-                    <option value="3">3 Units (24M)</option>
-                    <option value="4">4 Units (32M)</option>
-                    <option value="5">5 Units (40M)</option>
-                    <option value="10">10 Units (80M)</option>
-                  </select>
+                  <label className="block text-xs font-medium text-slate-400 mb-1">Program Unit</label>
+                  <div className="input-field bg-slate-900 text-purple-200 font-mono flex items-center justify-between">
+                    <span>8,000,000 UGX</span>
+                    <span className="text-xs text-purple-400 font-bold">1 Unit</span>
+                  </div>
                 </div>
                 <div className="col-span-2">
                   <label className="block text-xs font-medium text-slate-400 mb-1">Pairing Status</label>
