@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Plus, Search, Filter, Upload, Edit2, Trash2, Building2, Users, Coins, TrendingUp, Wallet, PiggyBank, DollarSign, Download, FileText, FileSpreadsheet, CheckCircle2, Clock, ArrowRightLeft, Sprout, Banknote } from 'lucide-react'
+import { Plus, Search, Filter, Upload, Edit2, Trash2, Building2, Users, Coins, TrendingUp, Wallet, PiggyBank, DollarSign, Download, FileText, FileSpreadsheet, CheckCircle2, Clock, ArrowRightLeft, Sprout, Banknote, Loader2, AlertCircle } from 'lucide-react'
 import { useSaccoStore } from '../../store/useSaccoStore'
 import DataTable from '../../components/ui/DataTable'
 import Modal from '../../components/ui/Modal'
@@ -129,6 +129,7 @@ export default function Sacco() {
   
   const initialTxForm = { date: format(new Date(), 'yyyy-MM-dd'), type: 'Income', category: 'Share Purchase', amount: '', description: '', paymentMethod: 'Cash', isBanked: false }
   const [txForm, setTxForm] = useState(initialTxForm)
+  const [importModal, setImportModal] = useState({ isOpen: false, loading: false, fileName: '', step: '', result: null, error: null })
 
   const universalExcelRef = useRef(null)
   const year1ExcelRef = useRef(null)
@@ -162,15 +163,51 @@ export default function Sacco() {
     const file = e.target.files[0]
     if (!file) return
 
+    setImportModal({
+      isOpen: true,
+      loading: true,
+      fileName: file.name,
+      step: 'Reading Excel workbook...',
+      result: null,
+      error: null
+    })
+
     const reader = new FileReader()
     reader.onload = async (evt) => {
       try {
+        setImportModal(prev => ({ ...prev, step: 'Analyzing sheets and matching members...' }))
+        await new Promise(r => setTimeout(r, 60))
         const res = await importSmartExcel(evt.target.result)
-        alert(`Successfully imported ${res.totalImported} records!\n\n• Financial Year 1: ${res.year1Count}\n• Financial Year 2: ${res.year2Count}\n• Investment Club: ${res.investorCount}`)
+        setImportModal({
+          isOpen: true,
+          loading: false,
+          fileName: file.name,
+          step: 'Import complete!',
+          result: res,
+          error: null
+        })
       } catch (err) {
         console.error('Import error:', err)
-        alert('Failed to parse Excel file: ' + err.message)
+        setImportModal({
+          isOpen: true,
+          loading: false,
+          fileName: file.name,
+          step: 'Error importing file',
+          result: null,
+          error: err.message || 'Failed to parse Excel file'
+        })
       }
+      e.target.value = null
+    }
+    reader.onerror = () => {
+      setImportModal({
+        isOpen: true,
+        loading: false,
+        fileName: file.name,
+        step: 'Error',
+        result: null,
+        error: 'Could not read file from disk'
+      })
       e.target.value = null
     }
     reader.readAsArrayBuffer(file)
@@ -1668,6 +1705,95 @@ export default function Sacco() {
           setSelectedItem(null)
         }}
       />
+
+
+      {/* Excel Import Progress & Result Dialog */}
+      <Modal
+        isOpen={importModal.isOpen}
+        onClose={() => {
+          if (!importModal.loading) {
+            setImportModal(prev => ({ ...prev, isOpen: false }))
+          }
+        }}
+        title="Excel Data Import"
+        size="sm"
+      >
+        <div className="py-2">
+          {importModal.loading ? (
+            <div className="flex flex-col items-center justify-center text-center py-6 space-y-4">
+              <div className="w-16 h-16 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
+                <Loader2 className="w-8 h-8 text-emerald-400 animate-spin" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold text-white">Importing Spreadsheet</h3>
+                <p className="text-xs text-emerald-400 font-medium">{importModal.step}</p>
+                <p className="text-xs text-slate-400 truncate max-w-xs">{importModal.fileName}</p>
+              </div>
+              <p className="text-[11px] text-slate-500 max-w-xs">
+                Matching names, deduplicating records, and updating your local offline ledger.
+              </p>
+            </div>
+          ) : importModal.error ? (
+            <div className="flex flex-col items-center justify-center text-center py-4 space-y-4">
+              <div className="w-16 h-16 rounded-full bg-rose-500/10 border border-rose-500/20 flex items-center justify-center">
+                <AlertCircle className="w-8 h-8 text-rose-400" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-semibold text-white">Import Failed</h3>
+                <p className="text-xs text-rose-400 max-w-xs">{importModal.error}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setImportModal(prev => ({ ...prev, isOpen: false }))}
+                className="btn-secondary py-2 px-5 text-xs w-full mt-2"
+              >
+                Close
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-4 py-2">
+              <div className="flex items-center gap-3 p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
+                <div>
+                  <h3 className="text-sm font-semibold text-white">Import Completed</h3>
+                  <p className="text-xs text-slate-400 truncate max-w-[240px]">{importModal.fileName}</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                  <span className="text-slate-400 block text-[11px]">Financial Year 1</span>
+                  <span className="text-white font-bold text-sm">{importModal.result?.year1Count || 0}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                  <span className="text-slate-400 block text-[11px]">Financial Year 2</span>
+                  <span className="text-white font-bold text-sm">{importModal.result?.year2Count || 0}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                  <span className="text-slate-400 block text-[11px]">Investment Club</span>
+                  <span className="text-white font-bold text-sm">{importModal.result?.investorCount || 0}</span>
+                </div>
+                <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1">
+                  <span className="text-emerald-400 block text-[11px] font-semibold">Total Processed</span>
+                  <span className="text-emerald-300 font-bold text-sm">{importModal.result?.totalImported || 0}</span>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-slate-400 bg-slate-800/30 p-2.5 rounded-lg border border-white/5">
+                All records have been updated in your local offline ledger. Cloud synchronization is streaming automatically in the background.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setImportModal(prev => ({ ...prev, isOpen: false }))}
+                className="btn-primary py-2 px-5 text-xs w-full"
+              >
+                Done
+              </button>
+            </div>
+          )}
+        </div>
+      </Modal>
 
       {/* Member Details Modal */}
       <MemberDetailsModal
