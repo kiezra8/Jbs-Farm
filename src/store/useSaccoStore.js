@@ -308,7 +308,13 @@ export const useSaccoStore = create((set, get) => ({
             pushRecordToSupabase('saccoInvestors', { ...i, memberId: primary.id, name: primary.name })
           }
 
-          const dupTx = await db.saccoTransactions.where({ memberId: dup.id }).toArray()
+          let dupTx = []
+          try {
+            dupTx = await db.saccoTransactions.where({ memberId: dup.id }).toArray()
+          } catch (_) {
+            const allTx = await db.saccoTransactions.toArray()
+            dupTx = allTx.filter(t => t.memberId === dup.id)
+          }
           for (const t of dupTx) {
             await db.saccoTransactions.update(t.id, { memberId: primary.id })
             pushRecordToSupabase('saccoTransactions', { ...t, memberId: primary.id })
