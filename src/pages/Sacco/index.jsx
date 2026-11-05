@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Plus, Search, Filter, Upload, Edit2, Trash2, Building2, Users, Coins, TrendingUp, Wallet, PiggyBank, DollarSign, Download, FileText, FileSpreadsheet, CheckCircle2, Clock, ArrowRightLeft, Sprout, Banknote, Loader2, AlertCircle } from 'lucide-react'
-import { useSaccoStore } from '../../store/useSaccoStore'
+import { useSaccoStore, matchTwoFamiliarNames } from '../../store/useSaccoStore'
 import DataTable from '../../components/ui/DataTable'
 import Modal from '../../components/ui/Modal'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
@@ -103,11 +103,14 @@ export default function Sacco() {
   // Investor Form states
   const initialInvestorForm = {
     name: '',
+    category: 'Money Maker',
+    investorType: 'Money Maker',
     programAmount: 8000000,
     investmentAmount: 0,
     balance: 8000000,
     status: 'PENDING',
-    investorType: 'Money Maker'
+    moneyMakerAmount: 1,
+    cowsPerYear: 0
   }
   const [investorForm, setInvestorForm] = useState(initialInvestorForm)
 
@@ -359,7 +362,7 @@ export default function Sacco() {
   const updateInvestorField = (field, val) => {
     setInvestorForm(prev => {
       const updated = { ...prev, [field]: val }
-      const prog = 8000000 // Strictly 8M per unit
+      const prog = Number(field === 'programAmount' ? val : updated.programAmount) || 8000000
       const paid = Number(field === 'investmentAmount' ? val : updated.investmentAmount) || 0
       const bal = Math.max(0, prog - paid)
       const status = (bal === 0 && paid > 0) ? 'CLEARED' : (field === 'status' ? val : (updated.status || 'PENDING'))
@@ -433,12 +436,29 @@ export default function Sacco() {
   const year1Members = members.filter(m => m.sheetSource === 'Financial Year 1' || m.sheetSource === 'GENERAL MEMBERSHIP' || m.sheetSource === 'Both Years')
   const year2Members = members.filter(m => m.sheetSource === 'Financial Year 2' || m.sheetSource === 'JUNE MEMBERSHIP' || (m.sheetSource === 'Both Years' && yearlySavings.some(y => y.memberId === m.id && y.year === '2026-2027')))
 
-  // ─── Helper to identify if any member is an investor ────────────────────────
-  const getInvestorTypeForMember = (row) => {
+  // ─── Helper to identify if any member is an investor (uses 2-familiar-name matching) ─
+  const getInvestorForMember = (row) => {
     if (!row) return null
-    const inv = investors.find(i => (row.id && i.memberId === row.id) || (row.name && i.name && i.name.trim().toLowerCase() === row.name.trim().toLowerCase()))
-    if (inv) return inv.investorType || 'Money Maker'
+    // Try direct memberId match first
+    let inv = investors.find(i => row.id && i.memberId === row.id)
+    if (inv) return inv
+    // Try exact name match
+    inv = investors.find(i => row.name && i.name && i.name.trim().toLowerCase() === row.name.trim().toLowerCase())
+    if (inv) return inv
+    // Try 2-familiar-name match
+    inv = investors.find(i => {
+      if (!i.name || !row.name) return false
+      const subNames = i.name.includes('&') ? i.name.split('&').map(s => s.trim()) : [i.name]
+      return subNames.some(part => matchTwoFamiliarNames(part, row.name))
+    })
+    return inv || null
+  }
+
+  const getInvestorTypeForMember = (row) => {
+    const inv = getInvestorForMember(row)
+    if (inv) return inv.category || inv.investorType || 'Money Maker'
     const cats = Array.isArray(row.category) ? row.category : [row.category || '']
+    if (cats.includes('Money & Farmer')) return 'Money & Farmer'
     if (cats.includes('New Farmer')) return 'New Farmer'
     if (cats.includes('Money Maker')) return 'Money Maker'
     return null
@@ -464,7 +484,12 @@ export default function Sacco() {
   const filteredInvestors = investors.filter(i => {
     const matchesSearch = (i.name || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
     const matchesStatus = investorStatusFilter ? i.status === investorStatusFilter : true
-    const matchesType = investorTypeFilter ? i.investorType === investorTypeFilter : true
+    const cat = (i.category || i.investorType || '').toLowerCase()
+    let matchesType = true
+    if (investorTypeFilter === 'Money Maker') matchesType = cat === 'money maker'
+    else if (investorTypeFilter === 'New Farmer') matchesType = cat === 'new farmer'
+    else if (investorTypeFilter === 'Money & Farmer') matchesType = cat === 'money & farmer'
+    else matchesType = true
     return matchesSearch && matchesStatus && matchesType
   })
 
@@ -500,27 +525,29 @@ export default function Sacco() {
   const invTotalBalance = investors.reduce((sum, i) => sum + (Number(i.balance) || 0), 0)
   const invClearedCount = investors.filter(i => i.status === 'CLEARED').length
   const invPendingCount = investors.filter(i => i.status !== 'CLEARED').length
-  const invMoneyMakerCount = investors.filter(i => i.investorType === 'Money Maker' || !i.investorType).length
-  const invNewFarmerCount = investors.filter(i => i.investorType === 'New Farmer').length
+  const invMoneyMakerCount = investors.filter(i => (i.category || i.investorType || '').toLowerCase().includes('money') && !(i.category || i.investorType || '').toLowerCase().includes('farmer')).length
+  const invNewFarmerCount = investors.filter(i => (i.category || i.investorType || '').toLowerCase().includes('farmer') && !(i.category || i.investorType || '').toLowerCase().includes('money')).length
+  const invMoneyFarmerCount = investors.filter(i => (i.category || i.investorType || '').toLowerCase().includes('money') && (i.category || i.investorType || '').toLowerCase().includes('farmer')).length
+  const invTotalMM = investors.reduce((sum, i) => sum + (Number(i.moneyMakerAmount) || 0), 0)
+  const invTotalNF = investors.reduce((sum, i) => sum + (Number(i.cowsPerYear) || 0), 0)
 
   // ─── Column Definitions matching Excel EXACTLY ─────────────────────────────
   
   // Year 1 Columns
   const year1Columns = [
-    { key: 'index', label: '#', render: (_, __, i) => <span className="text-slate-500 font-medium text-xs">{i + 1}</span> },
+    { key: 'index', label: '#', render: (_, row, i) => <span className="text-slate-500 font-medium text-xs">{row.no || (i + 1)}</span> },
     { key: 'name', label: 'NAMES', render: (val, row) => {
       const invType = getInvestorTypeForMember(row)
+      let badgeCls = 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+      if (invType === 'New Farmer') badgeCls = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+      if (invType === 'Money & Farmer') badgeCls = 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
       return (
         <div className="flex items-center gap-2 flex-wrap">
           <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
             {val}
           </button>
           {invType ? (
-            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${
-              invType === 'New Farmer'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-            }`} title={`JBS Investment Club: ${invType}`}>
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${badgeCls}`} title={`JBS Investment Club: ${invType}`}>
               {invType}
             </span>
           ) : null}
@@ -578,20 +605,19 @@ export default function Sacco() {
 
   // Year 2 Columns
   const year2Columns = [
-    { key: 'index', label: '#', render: (_, __, i) => <span className="text-slate-500 font-medium text-xs">{i + 1}</span> },
+    { key: 'index', label: '#', render: (_, row, i) => <span className="text-slate-500 font-medium text-xs">{row.no || (i + 1)}</span> },
     { key: 'name', label: 'NAMES', render: (val, row) => {
       const invType = getInvestorTypeForMember(row)
+      let badgeCls = 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+      if (invType === 'New Farmer') badgeCls = 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+      if (invType === 'Money & Farmer') badgeCls = 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30'
       return (
         <div className="flex items-center gap-2 flex-wrap">
           <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
             {val}
           </button>
           {invType ? (
-            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${
-              invType === 'New Farmer'
-                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
-                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-            }`} title={`JBS Investment Club: ${invType}`}>
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${badgeCls}`} title={`JBS Investment Club: ${invType}`}>
               {invType}
             </span>
           ) : null}
@@ -645,33 +671,54 @@ export default function Sacco() {
     )}
   ]
 
-  // Investment Club Columns
+  // Investment Club Columns — structured exactly like INVESTOR FILE.xlsx
   const investorColumns = [
-    { key: 'index', label: '#', render: (_, __, i) => <span className="text-slate-500 font-medium text-xs">{i + 1}</span> },
-    { key: 'name', label: 'NAMES', render: (val, row) => (
-      <span className="font-semibold text-white">{val}</span>
-    )},
-    { key: 'investorType', label: 'INVESTOR PROGRAM', render: (v, row) => {
-      const isNewFarmer = v === 'New Farmer'
+    { key: 'no', label: 'NO', render: (v, _, i) => <span className="text-slate-500 font-medium text-xs">{v || (i + 1)}</span> },
+    { key: 'name', label: 'NAME', render: (val, row) => {
+      const saccoMember = members.find(m => (m.id && row.memberId && m.id === row.memberId) || matchTwoFamiliarNames(val, m.name))
+      const yearBadge = saccoMember
+        ? (saccoMember.sheetSource === 'Financial Year 1' || saccoMember.sheetSource === 'GENERAL MEMBERSHIP')
+          ? <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">Year 1</span>
+          : (saccoMember.sheetSource === 'Financial Year 2' || saccoMember.sheetSource === 'JUNE MEMBERSHIP')
+            ? <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-500/15 text-teal-400 border border-teal-500/25">Year 2</span>
+            : null
+        : null
+      return (
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <span className="font-semibold text-white text-sm">{val}</span>
+          {yearBadge}
+        </div>
+      )
+    }},
+    { key: 'category', label: 'CATEGORY', render: (v, row) => {
+      const cat = row.category || row.investorType || v || 'Money Maker'
+      const isMM = cat.toLowerCase().includes('money')
+      const isNF = cat.toLowerCase().includes('farmer')
+      let label = 'Money Maker'
+      let colorCls = 'bg-amber-500/20 text-amber-300 border-amber-500/30'
+      if (isMM && isNF) {
+        label = 'Money & Farmer'
+        colorCls = 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30'
+      } else if (isNF) {
+        label = 'New Farmer'
+        colorCls = 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'
+      }
       return (
         <button
           onClick={() => toggleInvestorType(row.id)}
-          className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide flex items-center gap-1.5 w-fit cursor-pointer transition-all hover:scale-105 ${
-            isNewFarmer
-              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 hover:bg-emerald-500/30'
-              : 'bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30'
-          }`}
-          title={`Click to switch to ${isNewFarmer ? 'Money Maker' : 'New Farmer'}`}
+          className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide flex items-center gap-1.5 w-fit cursor-pointer transition-all hover:scale-105 border ${colorCls}`}
+          title="Click to cycle: Money Maker → New Farmer → Money & Farmer"
         >
-          {isNewFarmer ? <Sprout size={11} /> : <Banknote size={11} />}
-          {isNewFarmer ? 'New Farmer' : 'Money Maker'}
-          <ArrowRightLeft size={9} className="ml-0.5 opacity-50" />
+          {isMM && isNF ? <ArrowRightLeft size={10} /> : isNF ? <Sprout size={10} /> : <Banknote size={10} />}
+          {label}
         </button>
       )
     }},
-    { key: 'programAmount', label: 'PROGRAM', render: (v) => <span className="font-mono text-purple-300 font-semibold">{formatUGX(v)}</span> },
-    { key: 'investmentAmount', label: 'PAID', render: (v) => <span className="font-bold text-emerald-400">{formatUGX(v)}</span> },
-    { key: 'balance', label: 'BALANCE', render: (v) => <span className={`font-mono text-xs ${v === 0 ? 'text-slate-500' : 'text-amber-400 font-semibold'}`}>{formatUGX(v)}</span> },
+    { key: 'programAmount', label: 'AMOUNT', render: (v) => <span className="font-mono text-purple-300 font-semibold text-xs">{formatUGX(v)}</span> },
+    { key: 'investmentAmount', label: 'PAID', render: (v) => <span className="font-bold text-emerald-400 text-xs">{formatUGX(v)}</span> },
+    { key: 'balance', label: 'BAL.', render: (v) => <span className={`font-mono text-xs ${!v || v === 0 ? 'text-slate-500' : 'text-amber-400 font-semibold'}`}>{formatUGX(v)}</span> },
+    { key: 'moneyMakerAmount', label: 'MM', render: (v) => <span className="text-center block font-bold text-amber-300 text-xs">{v || 0}</span> },
+    { key: 'cowsPerYear', label: 'NF', render: (v) => <span className="text-center block font-bold text-emerald-300 text-xs">{v || 0}</span> },
     { key: 'status', label: 'STATUS', render: (v) => (
       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold tracking-wide flex items-center gap-1 w-fit ${
         v === 'CLEARED' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -686,11 +733,14 @@ export default function Sacco() {
           setEditingInvestor(row)
           setInvestorForm({
             name: row.name || '',
+            category: row.category || row.investorType || 'Money Maker',
+            investorType: row.category || row.investorType || 'Money Maker',
             programAmount: row.programAmount || 8000000,
             investmentAmount: row.investmentAmount || 0,
             balance: row.balance || 0,
             status: row.status || 'PENDING',
-            investorType: row.investorType || 'Money Maker'
+            moneyMakerAmount: row.moneyMakerAmount || 0,
+            cowsPerYear: row.cowsPerYear || 0,
           })
           setIsInvestorModalOpen(true)
         }} className="p-1 rounded-lg hover:bg-white/10 text-slate-400 hover:text-white" title="Edit Investor">
@@ -1111,7 +1161,7 @@ export default function Sacco() {
           </div>
 
           {/* Stats KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="glass-card p-3 border-l-2 border-emerald-500">
               <p className="text-[10px] uppercase tracking-wider text-slate-400">Total Paid</p>
               <p className="text-base font-bold text-emerald-400 mt-1">{formatUGX(invTotalPaid)}</p>
@@ -1125,38 +1175,76 @@ export default function Sacco() {
               <p className="text-base font-bold text-amber-300 mt-1">{formatUGX(invTotalBalance)}</p>
             </div>
             <div className="glass-card p-3 border-l-2 border-emerald-400">
-              <p className="text-[10px] uppercase tracking-wider text-slate-400">Cleared Investors</p>
-              <p className="text-base font-bold text-white mt-1">{invClearedCount}</p>
+              <p className="text-[10px] uppercase tracking-wider text-slate-400">Cleared / Pending</p>
+              <p className="text-base font-bold text-white mt-1">{invClearedCount} <span className="text-slate-500 font-normal">/</span> <span className="text-orange-300">{invPendingCount}</span></p>
             </div>
-            <div className="glass-card p-3 border-l-2 border-orange-400">
-              <p className="text-[10px] uppercase tracking-wider text-slate-400">Pending Investors</p>
-              <p className="text-base font-bold text-orange-300 mt-1">{invPendingCount}</p>
+          </div>
+
+          {/* Category breakdown row */}
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            <div className="glass-card p-2.5 border border-amber-500/20 rounded-xl text-center">
+              <p className="text-[9px] uppercase tracking-wider text-amber-400 font-semibold">Money Maker</p>
+              <p className="text-sm font-bold text-amber-300 mt-0.5">{invMoneyMakerCount}</p>
+            </div>
+            <div className="glass-card p-2.5 border border-emerald-500/20 rounded-xl text-center">
+              <p className="text-[9px] uppercase tracking-wider text-emerald-400 font-semibold">New Farmer</p>
+              <p className="text-sm font-bold text-emerald-300 mt-0.5">{invNewFarmerCount}</p>
+            </div>
+            <div className="glass-card p-2.5 border border-indigo-500/20 rounded-xl text-center">
+              <p className="text-[9px] uppercase tracking-wider text-indigo-400 font-semibold">Money & Farmer</p>
+              <p className="text-sm font-bold text-indigo-300 mt-0.5">{invMoneyFarmerCount}</p>
+            </div>
+            <div className="glass-card p-2.5 border border-amber-500/10 rounded-xl text-center">
+              <p className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Total MM Units</p>
+              <p className="text-sm font-bold text-amber-200 mt-0.5">{invTotalMM}</p>
+            </div>
+            <div className="glass-card p-2.5 border border-emerald-500/10 rounded-xl text-center">
+              <p className="text-[9px] uppercase tracking-wider text-slate-400 font-semibold">Total NF Cows</p>
+              <p className="text-sm font-bold text-emerald-200 mt-0.5">{invTotalNF}</p>
             </div>
           </div>
 
           {/* Investor Type Filter Pills */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Filter by Type:</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Filter by Category:</span>
             {[
-              { label: 'All Investors', value: '', count: investors.length },
-              { label: 'Money Makers', value: 'Money Maker', count: invMoneyMakerCount },
-              { label: 'New Farmers', value: 'New Farmer', count: invNewFarmerCount }
-            ].map(f => (
-              <button
-                key={f.value}
-                onClick={() => setInvestorTypeFilter(f.value)}
-                className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all flex items-center gap-1.5 ${
-                  investorTypeFilter === f.value
-                    ? 'bg-purple-500/30 text-purple-300 border border-purple-500/40 shadow-lg shadow-purple-500/10'
-                    : 'bg-white/5 text-slate-400 border border-white/10 hover:bg-white/10 hover:text-white'
-                }`}
-              >
-                {f.label}
-                <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${
-                  investorTypeFilter === f.value ? 'bg-purple-500/40 text-purple-200' : 'bg-white/10 text-slate-500'
-                }`}>{f.count}</span>
-              </button>
-            ))}
+              { label: 'All', value: '', count: investors.length, color: 'purple' },
+              { label: 'Money Maker', value: 'Money Maker', count: invMoneyMakerCount, color: 'amber' },
+              { label: 'New Farmer', value: 'New Farmer', count: invNewFarmerCount, color: 'emerald' },
+              { label: 'Money & Farmer', value: 'Money & Farmer', count: invMoneyFarmerCount, color: 'indigo' },
+              { label: 'Cleared', value: '__CLEARED__', count: invClearedCount, color: 'green' },
+              { label: 'Pending', value: '__PENDING__', count: invPendingCount, color: 'orange' },
+            ].map(f => {
+              const isActive = investorTypeFilter === f.value && (f.value !== '' || (investorStatusFilter === '' && investorTypeFilter === ''))
+              const statusActive = (f.value === '__CLEARED__' && investorStatusFilter === 'CLEARED') || (f.value === '__PENDING__' && investorStatusFilter === 'PENDING')
+              const active = f.value.startsWith('__') ? statusActive : (investorTypeFilter === f.value)
+              const colorMap = {
+                purple: 'bg-purple-500/30 text-purple-300 border-purple-500/40',
+                amber: 'bg-amber-500/25 text-amber-300 border-amber-500/40',
+                emerald: 'bg-emerald-500/25 text-emerald-300 border-emerald-500/40',
+                indigo: 'bg-indigo-500/25 text-indigo-300 border-indigo-500/40',
+                green: 'bg-green-500/25 text-green-300 border-green-500/40',
+                orange: 'bg-orange-500/25 text-orange-300 border-orange-500/40',
+              }
+              return (
+                <button
+                  key={f.value}
+                  onClick={() => {
+                    if (f.value === '__CLEARED__') { setInvestorStatusFilter('CLEARED'); setInvestorTypeFilter('') }
+                    else if (f.value === '__PENDING__') { setInvestorStatusFilter('PENDING'); setInvestorTypeFilter('') }
+                    else { setInvestorTypeFilter(f.value); setInvestorStatusFilter('') }
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-all flex items-center gap-1.5 border ${
+                    active
+                      ? colorMap[f.color]
+                      : 'bg-white/5 text-slate-400 border-white/10 hover:bg-white/10 hover:text-white'
+                  }`}
+                >
+                  {f.label}
+                  <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${active ? 'bg-white/20' : 'bg-white/10 text-slate-500'}`}>{f.count}</span>
+                </button>
+              )
+            })}
           </div>
 
           {/* Investment Table */}
@@ -1542,63 +1630,60 @@ export default function Sacco() {
         <form onSubmit={handleSaveInvestorRecord} className="space-y-4">
           <div className="p-3 bg-purple-500/10 border border-purple-500/20 rounded-xl text-xs text-purple-300 flex items-center justify-between">
             <span className="font-semibold">JBS INVESTMENT CLUB</span>
-            <span className="font-mono">Investment Phase 1 &amp; 2</span>
+            <span className="font-mono">1 Unit = 8,000,000 UGX</span>
           </div>
 
-          {/* Investor Type Selector */}
+          {/* Category Selector — 3 options */}
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-2">INVESTOR TYPE *</label>
-            <div className="grid grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => setInvestorForm(p => ({ ...p, investorType: 'Money Maker' }))}
-                className={`p-3 rounded-xl border-2 transition-all flex items-center justify-center gap-2 ${
-                  investorForm.investorType !== 'New Farmer'
-                    ? 'border-amber-500/50 bg-amber-500/10 shadow-lg shadow-amber-500/5'
-                    : 'border-white/10 bg-white/5 hover:border-amber-500/30'
-                }`}
-              >
-                <Banknote size={16} className="text-amber-400" />
-                <span className="font-bold text-sm text-amber-300">Money Maker</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setInvestorForm(p => ({ ...p, investorType: 'New Farmer' }))}
-                className={`p-3 rounded-xl border-2 transition-all flex items-center justify-center gap-2 ${
-                  investorForm.investorType === 'New Farmer'
-                    ? 'border-emerald-500/50 bg-emerald-500/10 shadow-lg shadow-emerald-500/5'
-                    : 'border-white/10 bg-white/5 hover:border-emerald-500/30'
-                }`}
-              >
-                <Sprout size={16} className="text-emerald-400" />
-                <span className="font-bold text-sm text-emerald-300">New Farmer</span>
-              </button>
+            <label className="text-xs font-semibold text-slate-400 block mb-2">CATEGORY *</label>
+            <div className="grid grid-cols-3 gap-2">
+              {[
+                { value: 'Money Maker', label: 'Money Maker', icon: <Banknote size={15} className="text-amber-400" />, active: 'border-amber-500/50 bg-amber-500/10', inactive: 'border-white/10 bg-white/5 hover:border-amber-500/30', text: 'text-amber-300' },
+                { value: 'New Farmer', label: 'New Farmer', icon: <Sprout size={15} className="text-emerald-400" />, active: 'border-emerald-500/50 bg-emerald-500/10', inactive: 'border-white/10 bg-white/5 hover:border-emerald-500/30', text: 'text-emerald-300' },
+                { value: 'Money & Farmer', label: 'Money & Farmer', icon: <ArrowRightLeft size={15} className="text-indigo-400" />, active: 'border-indigo-500/50 bg-indigo-500/10', inactive: 'border-white/10 bg-white/5 hover:border-indigo-500/30', text: 'text-indigo-300' },
+              ].map(opt => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setInvestorForm(p => ({ ...p, category: opt.value, investorType: opt.value }))}
+                  className={`p-2.5 rounded-xl border-2 transition-all flex flex-col items-center justify-center gap-1 ${
+                    (investorForm.category || investorForm.investorType) === opt.value
+                      ? opt.active
+                      : opt.inactive
+                  }`}
+                >
+                  {opt.icon}
+                  <span className={`font-bold text-[11px] ${opt.text} text-center leading-tight`}>{opt.label}</span>
+                </button>
+              ))}
             </div>
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1">Investor Name (NAMES) *</label>
+            <label className="text-xs font-semibold text-slate-400 block mb-1">Investor Name *</label>
             <input
               required
               type="text"
               className="input-field w-full font-semibold"
-              placeholder="e.g. Mr. Jb"
+              placeholder="e.g. ATUKUNDA RUTH or PETER & MARY"
               value={investorForm.name}
               onChange={e => updateInvestorField('name', e.target.value)}
             />
           </div>
 
           <div>
-            <label className="text-xs font-semibold text-slate-400 block mb-1">PROGRAM UNIT (UGX) *</label>
-            <div className="p-3 bg-purple-500/10 border border-purple-500/30 rounded-xl flex items-center justify-between">
-              <div>
-                <span className="text-base font-bold text-purple-200 block font-mono">8,000,000 UGX</span>
-                <span className="text-[11px] text-slate-400">Investment Club Standard Cattle Unit</span>
-              </div>
-              <span className="px-2.5 py-1 rounded-lg bg-purple-500/20 border border-purple-500/40 text-purple-300 text-xs font-bold">
-                1 Unit = 8M
-              </span>
-            </div>
+            <label className="text-xs font-semibold text-slate-400 block mb-1">PROGRAM AMOUNT (UGX) *</label>
+            <input
+              required
+              type="number"
+              step="4000000"
+              min="4000000"
+              className="input-field w-full font-mono text-purple-300 font-bold"
+              value={investorForm.programAmount || 8000000}
+              onChange={e => updateInvestorField('programAmount', Number(e.target.value))}
+              placeholder="8000000"
+            />
+            <p className="text-[10px] text-slate-500 mt-0.5">8M = 1 unit, 16M = 2 units (Money & Farmer: 16M or 8M)</p>
           </div>
 
           <div>
@@ -1614,9 +1699,9 @@ export default function Sacco() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">BALANCE (UGX)</label>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">BAL. (UGX)</label>
               <input
                 readOnly
                 type="text"
@@ -1625,21 +1710,42 @@ export default function Sacco() {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">STATUS</label>
-              <select
-                className="input-field w-full font-semibold"
-                value={investorForm.status}
-                onChange={e => updateInvestorField('status', e.target.value)}
-              >
-                <option value="CLEARED">CLEARED</option>
-                <option value="PENDING">PENDING</option>
-              </select>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">MM Units</label>
+              <input
+                type="number"
+                min="0"
+                className="input-field w-full font-mono text-amber-300"
+                value={investorForm.moneyMakerAmount ?? 0}
+                onChange={e => setInvestorForm(p => ({ ...p, moneyMakerAmount: Number(e.target.value) }))}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">NF Cows</label>
+              <input
+                type="number"
+                min="0"
+                className="input-field w-full font-mono text-emerald-300"
+                value={investorForm.cowsPerYear ?? 0}
+                onChange={e => setInvestorForm(p => ({ ...p, cowsPerYear: Number(e.target.value) }))}
+              />
             </div>
           </div>
 
+          <div>
+            <label className="text-xs font-semibold text-slate-400 block mb-1">STATUS</label>
+            <select
+              className="input-field w-full font-semibold"
+              value={investorForm.status}
+              onChange={e => updateInvestorField('status', e.target.value)}
+            >
+              <option value="CLEARED">CLEARED</option>
+              <option value="PENDING">PENDING</option>
+            </select>
+          </div>
+
           <div className="p-3 bg-slate-800/40 rounded-xl border border-white/5 text-[11px] text-slate-400 space-y-1">
-            <span className="font-semibold text-slate-300 block">SACCO vs Investment Club Integrity:</span>
-            <span>Investment Club program is strictly 8,000,000 UGX per unit. Investors do NOT pay 50,000 UGX SACCO admin fees or monthly savings unless they are registered members in Financial Year 1 or 2.</span>
+            <span className="font-semibold text-slate-300 block">Investment Club Integrity:</span>
+            <span>Investment Club program is 8,000,000 UGX per unit. Investors in the Investment Club do NOT pay the 50,000 UGX SACCO admin fees unless they are separately registered in Financial Year 1 or Year 2.</span>
           </div>
 
           <div className="pt-2 flex justify-end gap-2">

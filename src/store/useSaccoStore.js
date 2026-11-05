@@ -1,3 +1,31 @@
+
+export function normalizeWords(name) {
+  return String(name || '')
+    .toUpperCase()
+    .replace(/[\u200B-\u200D\uFEFF\u2060\u00A0]/g, '')
+    .replace(/[^A-Z0-9\s]/g, ' ')
+    .split(/\s+/)
+    .filter(w => w.length >= 3 && !['THE', 'AND', 'FOR', 'WITH', 'MR', 'MRS', 'MS', 'DR'].includes(w))
+}
+
+export function matchTwoFamiliarNames(nameA, nameB) {
+  if (!nameA || !nameB) return false
+  const cleanA = String(nameA).trim().toUpperCase()
+  const cleanB = String(nameB).trim().toUpperCase()
+  if (cleanA === cleanB) return true
+
+  const wordsA = normalizeWords(cleanA)
+  const wordsB = normalizeWords(cleanB)
+
+  let matches = 0
+  for (const wa of wordsA) {
+    if (wordsB.some(wb => wb === wa || (wa.length >= 4 && wb.startsWith(wa.slice(0, 4))) || (wb.length >= 4 && wa.startsWith(wb.slice(0, 4))))) {
+      matches++
+    }
+  }
+  return matches >= 2
+}
+
 import seedData from '../db/sacco_seed.json'
 import { create } from 'zustand'
 import { db } from '../db/schema'
@@ -209,12 +237,9 @@ export const useSaccoStore = create((set, get) => ({
       let share = shares.find(s => s.memberId === member.id)
       if (!share) {
         const id = crypto.randomUUID()
-        const newShare = { id, memberId: member.id, shareCount: 1, createdAt: now }
+        const newShare = { id, memberId: member.id, shareCount: Number(member.noOfShares) || 0, createdAt: now }
         await db.saccoShares.add(newShare)
         shares.push(newShare)
-      } else if (share.shareCount < 1) {
-        await db.saccoShares.update(share.id, { shareCount: 1 })
-        share.shareCount = 1
       }
 
       let saving = savings.find(s => s.memberId === member.id)
@@ -1787,17 +1812,34 @@ export const useSaccoStore = create((set, get) => ({
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
     const name = cleanName(data.name || 'New Investor')
-    const programAmt = 8000000 // Strictly 8M per unit
+    const programAmt = Number(data.programAmount || data.program) || 8000000
     const paidAmt = Number(data.investmentAmount || data.paid) || 0
     const balanceAmt = Number(data.balance !== undefined ? data.balance : Math.max(0, programAmt - paidAmt))
     const statusVal = String(data.status || (balanceAmt === 0 && paidAmt > 0 ? 'CLEARED' : 'PENDING')).trim()
     const isCleared = (balanceAmt === 0 && paidAmt > 0) || statusVal.toUpperCase() === 'CLEARED'
-    const investorType = data.investorType === 'New Farmer' ? 'New Farmer' : 'Money Maker'
-    const isNewFarmer = investorType === 'New Farmer'
-    const cowsPerYear = isNewFarmer ? (Math.round(programAmt / 8000000) || 1) : 0
-    const moneyMakerAmount = isNewFarmer ? 0 : Math.round((programAmt / 8000000) * 350000)
+    
+    // Support all 3 categories: Money Maker, New Farmer, Money & Farmer
+    let category = data.category || data.investorType || 'Money Maker'
+    const isMoneyMaker = category.toLowerCase().includes('money')
+    const isNewFarmer = category.toLowerCase().includes('farmer')
+    if (isMoneyMaker && isNewFarmer) {
+      category = 'Money & Farmer'
+    } else if (isNewFarmer) {
+      category = 'New Farmer'
+    } else {
+      category = 'Money Maker'
+    }
+    const investorType = category
 
-    let member = get().members.find(m => cleanName(m.name).toLowerCase() === name.toLowerCase())
+    const cowsPerYear = data.cowsPerYear !== undefined ? Number(data.cowsPerYear) : (isNewFarmer ? (Math.round(programAmt / 8000000) || 1) : 0)
+    const moneyMakerAmount = data.moneyMakerAmount !== undefined ? Number(data.moneyMakerAmount) : (isMoneyMaker ? 1 : 0)
+
+    // Identify member in Year 1 or Year 2 using 2 familiar names!
+    const subNames = name.includes('&') ? name.split('&').map(s => s.trim()) : [name]
+    let member = get().members.find(m => {
+      if (cleanName(m.name).toLowerCase() === name.toLowerCase()) return true
+      return subNames.some(part => matchTwoFamiliarNames(part, m.name))
+    })
     let memberId = member ? member.id : crypto.randomUUID()
 
     if (!member) {
@@ -1812,24 +1854,24 @@ export const useSaccoStore = create((set, get) => ({
         jan: 0, feb: 0, mar: 0, apr: 0, may: 0, jun: 0, jul: 0, aug: 0, sep: 0, oct: 0, nov: 0, dec: 0,
         total: paidAmt,
         shares: 0,
-        admin: 50000,
+        admin: 0,
         savings: 0,
         mandatory: 0,
         withdrawable: 0,
         requested: 0,
         difference: 0,
-        noOfShares: 1,
+        noOfShares: 0,
         sheetSource: 'INVESTMENT PHASE',
         createdAt: now
       }
       await db.saccoMembers.add(newMem)
       pushRecordToSupabase('saccoMembers', newMem)
-      await db.saccoShares.add({ id: crypto.randomUUID(), memberId, shareCount: 1, createdAt: now })
+      await db.saccoShares.add({ id: crypto.randomUUID(), memberId, shareCount: 0, createdAt: now })
       await db.saccoSavings.add({ id: crypto.randomUUID(), memberId, savingAmount: 0, updatedAt: now })
     } else {
-      let cats = normalizeCategoryArray(member.category)
+      let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer' && c !== 'Money & Farmer')
       if (!cats.includes('Investor')) cats.push('Investor')
-      if (!cats.includes(investorType)) cats.push(investorType)
+      cats.push(investorType)
       await db.saccoMembers.update(member.id, { category: cats })
       pushRecordToSupabase('saccoMembers', { ...member, category: cats })
     }
@@ -1838,9 +1880,9 @@ export const useSaccoStore = create((set, get) => ({
       id,
       memberId,
       name,
-      category: investorType,
+      category,
       investorType,
-      investmentPhase: data.investmentPhase || 'Phase 1 & 2',
+      investmentPhase: data.investmentPhase || 'Phase 3',
       marketingStrategy: false,
       investmentAmount: paidAmt,
       programAmount: programAmt,
@@ -1848,6 +1890,7 @@ export const useSaccoStore = create((set, get) => ({
       status: isCleared ? 'CLEARED' : 'PENDING',
       moneyMakerAmount,
       cowsPerYear,
+      no: data.no || (get().investors.length + 1),
       createdAt: now
     }
 
@@ -1866,17 +1909,28 @@ export const useSaccoStore = create((set, get) => ({
     const balanceAmt = data.balance !== undefined ? Number(data.balance) : Math.max(0, programAmt - paidAmt)
     const statusVal = String(data.status || (balanceAmt === 0 && paidAmt > 0 ? 'CLEARED' : 'PENDING')).trim()
     const isCleared = (balanceAmt === 0 && paidAmt > 0) || statusVal.toUpperCase() === 'CLEARED'
-    const investorType = data.investorType || existing.investorType || 'Money Maker'
-    const isNewFarmer = investorType === 'New Farmer'
-    const cowsPerYear = isNewFarmer ? (Math.round(programAmt / 8000000) || 1) : 0
-    const moneyMakerAmount = isNewFarmer ? 0 : Math.round((programAmt / 8000000) * 350000)
+    
+    let category = data.category || data.investorType || existing.category || existing.investorType || 'Money Maker'
+    const isMoneyMaker = category.toLowerCase().includes('money')
+    const isNewFarmer = category.toLowerCase().includes('farmer')
+    if (isMoneyMaker && isNewFarmer) {
+      category = 'Money & Farmer'
+    } else if (isNewFarmer) {
+      category = 'New Farmer'
+    } else {
+      category = 'Money Maker'
+    }
+    const investorType = category
+
+    const cowsPerYear = data.cowsPerYear !== undefined ? Number(data.cowsPerYear) : (existing.cowsPerYear !== undefined ? Number(existing.cowsPerYear) : (isNewFarmer ? (Math.round(programAmt / 8000000) || 1) : 0))
+    const moneyMakerAmount = data.moneyMakerAmount !== undefined ? Number(data.moneyMakerAmount) : (existing.moneyMakerAmount !== undefined ? Number(existing.moneyMakerAmount) : (isMoneyMaker ? 1 : 0))
 
     const updated = {
       ...existing,
       ...data,
       name,
       investorType,
-      category: investorType,
+      category,
       programAmount: programAmt,
       investmentAmount: paidAmt,
       balance: balanceAmt,
@@ -1891,7 +1945,7 @@ export const useSaccoStore = create((set, get) => ({
     if (existing.memberId) {
       const member = await db.saccoMembers.get(existing.memberId)
       if (member) {
-        let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer')
+        let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer' && c !== 'Money & Farmer')
         cats.push(investorType)
         if (!cats.includes('Investor')) cats.push('Investor')
         await db.saccoMembers.update(member.id, { name, category: cats })
@@ -1906,11 +1960,17 @@ export const useSaccoStore = create((set, get) => ({
   toggleInvestorType: async (id) => {
     const existing = await db.saccoInvestors.get(id)
     if (!existing) return
-    const newType = existing.investorType === 'New Farmer' ? 'Money Maker' : 'New Farmer'
+    const current = existing.category || existing.investorType || 'Money Maker'
+    let newType = 'Money Maker'
+    if (current === 'Money Maker') newType = 'New Farmer'
+    else if (current === 'New Farmer') newType = 'Money & Farmer'
+    else newType = 'Money Maker'
+
     const programAmt = Number(existing.programAmount) || 8000000
-    const isNewFarmer = newType === 'New Farmer'
+    const isMoneyMaker = newType.toLowerCase().includes('money')
+    const isNewFarmer = newType.toLowerCase().includes('farmer')
     const cowsPerYear = isNewFarmer ? (Math.round(programAmt / 8000000) || 1) : 0
-    const moneyMakerAmount = isNewFarmer ? 0 : Math.round((programAmt / 8000000) * 350000)
+    const moneyMakerAmount = isMoneyMaker ? 1 : 0
 
     const updated = {
       ...existing,
@@ -1925,7 +1985,7 @@ export const useSaccoStore = create((set, get) => ({
     if (existing.memberId) {
       const member = await db.saccoMembers.get(existing.memberId)
       if (member) {
-        let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer')
+        let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer' && c !== 'Money & Farmer')
         cats.push(newType)
         if (!cats.includes('Investor')) cats.push('Investor')
         await db.saccoMembers.update(member.id, { category: cats })
@@ -1980,17 +2040,27 @@ export const useSaccoStore = create((set, get) => ({
       return isNaN(num) ? 0 : num
     }
 
+    const parseUnits = (val) => {
+      if (typeof val === 'number') return isNaN(val) ? 0 : val
+      if (!val || val === '-' || val === '—') return 0
+      const n = parseInt(String(val).replace(/[^0-9]/g, ''), 10)
+      return isNaN(n) ? 0 : n
+    }
+
+    const normalizeInvestorCategory = (rawCat) => {
+      const s = String(rawCat || '').trim().toUpperCase()
+      if (s.includes('MONEY') && s.includes('FARM')) return 'Money & Farmer'
+      if (s.includes('FARM')) return 'New Farmer'
+      return 'Money Maker'
+    }
+
     let year1Count = 0
     let year2Count = 0
     let investorCount = 0
 
-    // Load existing members from database to deduplicate against
+    // Load existing members & investors from database to deduplicate against
     const existingMembers = await db.saccoMembers.toArray()
-    const memberMap = new Map()
-    for (const m of existingMembers) {
-      const k = getSortedWords(m.name)
-      if (k) memberMap.set(k, m)
-    }
+    const existingInvestors = await db.saccoInvestors.toArray()
 
     const membersToPutMap = new Map()
     const sharesToPut = []
@@ -1998,325 +2068,313 @@ export const useSaccoStore = create((set, get) => ({
     const yearlyToPut = []
     const investorsToPut = []
 
-    const getOrCreateSavingMember = (rawName, defaultSource = 'Financial Year 1') => {
-      const cName = cleanName(rawName)
-      const key = getSortedWords(cName)
-      if (!key) return null
-
-      if (memberMap.has(key)) {
-        const existing = memberMap.get(key)
-        const currentCats = normalizeCategoryArray(existing.category)
-        if (!currentCats.includes('Saving Member')) {
-          existing.category = [...currentCats, 'Saving Member']
+    // Helper to detect sheet type reliably
+    const detectSheet = (rawRows) => {
+      if (!rawRows || rawRows.length < 2) return null
+      const title = (rawRows[0] || []).map(c => String(c).trim().toUpperCase()).join(' ')
+      
+      let headerIdx = -1
+      for (let r = 0; r < Math.min(5, rawRows.length); r++) {
+        const rowStr = (rawRows[r] || []).map(c => String(c).trim().toUpperCase())
+        const hasName = rowStr.includes('NAMES') || rowStr.includes('NAME')
+        const hasNo = rowStr.includes('NO') || rowStr.includes('NO.') || rowStr.includes('#')
+        const hasCat = rowStr.includes('CATEGORY')
+        const hasJan = rowStr.includes('JAN')
+        const hasBal = rowStr.some(c => c.includes('CORRECT BALANCE'))
+        if ((hasName || hasNo) && (hasJan || hasCat || hasBal)) {
+          headerIdx = r
+          break
         }
-        return existing
       }
+      if (headerIdx === -1) headerIdx = 1
 
-      const newId = crypto.randomUUID()
-      const newMem = {
-        id: newId,
-        name: cName,
-        phone: '',
-        nin: '',
-        category: ['Saving Member'],
-        photo: '',
-        correctBalance: 0,
-        jan: 0, feb: 0, mar: 0, apr: 0, may: 0, jun: 0,
-        jul: 0, aug: 0, sep: 0, oct: 0, nov: 0, dec: 0,
-        total: 0,
-        shares: 0,
-        admin: 50000,
-        savings: 0,
-        mandatory: 0,
-        withdrawable: 0,
-        requested: 0,
-        difference: 0,
-        noOfShares: 1,
-        sheetSource: defaultSource,
-        createdAt: now
+      const headers = (rawRows[headerIdx] || []).map(h => String(h).trim().toUpperCase())
+
+      if (headers.includes('CATEGORY') || headers.includes('MM') || headers.includes('NF') || title.includes('INVESTMENT CLUB') || title.includes('PHASE THREE')) {
+        return { type: 'investors', headerIdx, headers }
       }
-      memberMap.set(key, newMem)
-      membersToPutMap.set(newMem.id, newMem)
-      sharesToPut.push({ id: crypto.randomUUID(), memberId: newId, shareCount: 1, createdAt: now })
-      savingsToPut.push({ id: crypto.randomUUID(), memberId: newId, savingAmount: 0, updatedAt: now })
-      return newMem
+      if (headers.some(h => h.includes('CORRECT BALANCE')) || title.includes('FULLY PAID') || title.includes('YEAR 1')) {
+        return { type: 'year1', headerIdx, headers }
+      }
+      if (headers.includes('JAN') || title.includes('JUNE 26') || title.includes('YEAR 2')) {
+        return { type: 'year2', headerIdx, headers }
+      }
+      return null
     }
 
     for (const sheetName of wb.SheetNames) {
       const ws = wb.Sheets[sheetName]
       if (!ws) continue
       const rawRows = XLSX.utils.sheet_to_json(ws, { header: 1, defval: '' })
-      if (!rawRows || rawRows.length === 0) continue
+      if (!rawRows || rawRows.length < 2) continue
 
-      let headerIdx = -1
-      for (let r = 0; r < Math.min(10, rawRows.length); r++) {
-        if (rawRows[r] && rawRows[r].some(c => {
-          const s = String(c).trim().toUpperCase()
-          return s === 'NAMES' || s === 'NAME' || s.includes('MEMBER') || s.includes('NAME')
-        })) {
-          headerIdx = r
-          break
-        }
-      }
-      if (headerIdx === -1) {
-        headerIdx = rawRows.length > 2 ? 1 : 0
-      }
+      const detected = detectSheet(rawRows)
+      if (!detected) continue
 
-      const headers = (rawRows[headerIdx] || []).map(h => String(h).trim().toUpperCase())
-      const sNameUpper = sheetName.toUpperCase()
-
-      // Determine what to parse based on targetMode and sheet contents
-      let shouldParseYear1 = false
-      let shouldParseYear2 = false
-      let shouldParseInvestors = false
-
-      if (targetMode === 'year1') {
-        // Strictly skip any sheets that belong to Year 2 or Investors
-        if (sNameUpper.includes('YEAR 2') || sNameUpper.includes('YEAR2') || sNameUpper.includes('YRS TWO') || sNameUpper.includes('INVEST')) {
-          continue
-        }
-        shouldParseYear1 = true
-      } else if (targetMode === 'year2') {
-        if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR1') || sNameUpper.includes('INVEST')) {
-          continue
-        }
-        shouldParseYear2 = true
-      } else if (targetMode === 'investors') {
-        if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR 2') || sNameUpper.includes('YRS TWO')) {
-          continue
-        }
-        shouldParseInvestors = true
+      let mode = targetMode
+      if (targetMode === 'auto') {
+        mode = detected.type
       } else {
-        // 'auto' mode — STRICT, MUTUALLY EXCLUSIVE rules
-        if (sNameUpper.includes('INVEST') || (headers.includes('PROGRAM') && (headers.includes('STATUS') || headers.includes('BALANCE')) && !headers.includes('JAN'))) {
-          shouldParseInvestors = true
-        } else if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR1') || headers.some(h => h.includes('CORRECT BALANCE'))) {
-          shouldParseYear1 = true
-        } else if (sNameUpper.includes('YEAR 2') || sNameUpper.includes('YEAR2') || sNameUpper.includes('YRS TWO') || (headers.includes('JAN') && !headers.some(h => h.includes('CORRECT BALANCE')))) {
-          shouldParseYear2 = true
-        } else {
-          // Unrecognized sheet: SKIP to avoid mixing data!
-          continue
-        }
+        // In explicit mode, only process the matching sheet type
+        if (targetMode === 'year1' && detected.type !== 'year1') continue
+        if (targetMode === 'year2' && detected.type !== 'year2') continue
+        if (targetMode === 'investors' && detected.type !== 'investors') continue
       }
 
-      let nameCol = headers.findIndex(h => h === 'NAMES' || h === 'NAME' || h === 'MEMBER NAME' || h === 'FULL NAME')
-      if (nameCol === -1) nameCol = headers.findIndex(h => h.includes('MEMBER') || h.includes('NAME'))
-      if (nameCol === -1) nameCol = 1
+      const { headerIdx, headers } = detected
 
-      if (shouldParseInvestors) {
-        // --- PARSE INVESTMENT CLUB ---
-        let progCol = headers.findIndex(h => h.includes('PROGRAM') || h.includes('TARGET') || h.includes('AMOUNT'))
-        let paidCol = headers.findIndex(h => h.includes('PAID') || h.includes('INVEST'))
-        let balCol = headers.findIndex(h => h.includes('BALANCE'))
-        let statusCol = headers.findIndex(h => h.includes('STATUS'))
+      // =========================================================================
+      // 1. PARSE FINANCIAL YEAR 1 (Strictly 321 members, exact columns)
+      // =========================================================================
+      if (mode === 'year1') {
+        const exact = (name) => headers.findIndex(h => h === name)
+        const inc = (kw) => headers.findIndex(h => h.includes(kw))
 
-        if (progCol === -1) progCol = 2
-        if (paidCol === -1) paidCol = 3
-        if (balCol === -1) balCol = 4
-        if (statusCol === -1) statusCol = 5
-
-        for (let r = headerIdx + 1; r < rawRows.length; r++) {
-          const row = rawRows[r]
-          if (!row) continue
-          const rawName = String(row[nameCol] || '').trim()
-          if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
-          const rawUpper = rawName.toUpperCase()
-          const cName = cleanName(rawName)
-          const key = getSortedWords(cName)
-          if (!key) continue
-
-          const isNewFarmer = rawUpper.includes('FARM') || rawUpper.includes('COW') || rawUpper.includes('HEIFER') || String(row[progCol] || '').toUpperCase().includes('FARM')
-          const investorType = isNewFarmer ? 'New Farmer' : 'Money Maker'
-
-          // Pure investor: NEVER auto-add 50K admin fee or SACCO shares/savings
-          let member = memberMap.get(key)
-          if (member) {
-            const currentCats = normalizeCategoryArray(member.category).filter(c => c !== 'Investor')
-            if (!currentCats.includes(investorType)) currentCats.push(investorType)
-            member.category = currentCats
-            membersToPutMap.set(member.id, member)
-          } else {
-            const newId = crypto.randomUUID()
-            member = {
-              id: newId,
-              name: cName,
-              phone: '',
-              nin: '',
-              category: [investorType],
-              photo: '',
-              correctBalance: 0,
-              jan: 0, feb: 0, mar: 0, apr: 0, may: 0, jun: 0,
-              jul: 0, aug: 0, sep: 0, oct: 0, nov: 0, dec: 0,
-              total: 0,
-              shares: 0,
-              admin: 0, // Zero admin fee
-              savings: 0, // Zero savings
-              mandatory: 0,
-              withdrawable: 0,
-              requested: 0,
-              difference: 0,
-              noOfShares: 0,
-              sheetSource: 'INVESTMENT PHASE',
-              createdAt: now
-            }
-            memberMap.set(key, member)
-            membersToPutMap.set(newId, member)
-          }
-
-          const paid = parseAmount(row[paidCol])
-          const program = 8000000 // Strictly 8M per unit
-
-          const balance = parseAmount(row[balCol]) || Math.max(0, program - paid)
-          const status = String(row[statusCol] || (balance === 0 && paid > 0 ? 'CLEARED' : 'PENDING')).trim()
-          const isCleared = (balance === 0 && paid > 0) || status.toUpperCase() === 'CLEARED'
-
-          investorsToPut.push({
-            id: crypto.randomUUID(),
-            memberId: member.id,
-            name: member.name,
-            category: investorType,
-            investorType,
-            investmentPhase: 'Phase 1 & 2',
-            marketingStrategy: false,
-            investmentAmount: paid,
-            programAmount: program,
-            balance,
-            status: isCleared ? 'CLEARED' : 'PENDING',
-            moneyMakerAmount: investorType === 'Money Maker' ? Math.round((program / 8000000) * 350000) : 0,
-            cowsPerYear: investorType === 'New Farmer' ? Math.round(program / 8000000) : 0,
-            createdAt: now
-          })
-          investorCount++
-        }
-      } else if (shouldParseYear1) {
-        // --- PARSE FINANCIAL YEAR 1 ---
-        const findCol = (kw) => headers.findIndex(h => h.includes(kw))
-        let balCol = findCol('CORRECT BALANCE')
-        let janCol = findCol('JAN'); let febCol = findCol('FEB'); let marCol = findCol('MAR')
-        let aprCol = findCol('APR'); let mayCol = findCol('MAY'); let junCol = findCol('JUN')
-        let julCol = findCol('JUL'); let augCol = findCol('AUG'); let sepCol = findCol('SEP')
-        let octCol = findCol('OCT'); let novCol = findCol('NOV'); let decCol = findCol('DEC')
-        let totalCol = findCol('TOTAL'); let sharesCol = findCol('SHARES'); let adminCol = findCol('ADMIN')
-        let savingsCol = findCol('SAVINGS'); let mandCol = findCol('MANDATORY'); let withCol = findCol('WITHDRAW')
-        let reqCol = findCol('REQUEST'); let diffCol = findCol('DIFFERENCE'); let noSharesCol = findCol('NO OF SHARE')
-
-        if (balCol === -1) balCol = 2
-        if (janCol === -1) janCol = 3; if (febCol === -1) febCol = 4; if (marCol === -1) marCol = 5
-        if (aprCol === -1) aprCol = 6; if (mayCol === -1) mayCol = 7; if (junCol === -1) junCol = 8
-        if (julCol === -1) julCol = 9; if (augCol === -1) augCol = 10; if (sepCol === -1) sepCol = 11
-        if (octCol === -1) octCol = 12; if (novCol === -1) novCol = 13; if (decCol === -1) decCol = 14
-        if (totalCol === -1) totalCol = 15; if (sharesCol === -1) sharesCol = 16; if (adminCol === -1) adminCol = 17
-        if (savingsCol === -1) savingsCol = 18; if (mandCol === -1) mandCol = 19; if (withCol === -1) withCol = 20
-        if (reqCol === -1) reqCol = 21; if (diffCol === -1) diffCol = 22; if (noSharesCol === -1) noSharesCol = 23
+        const nameCol = exact('NAMES') !== -1 ? exact('NAMES') : (exact('NAME') !== -1 ? exact('NAME') : 1)
+        const balCol = inc('CORRECT BALANCE') !== -1 ? inc('CORRECT BALANCE') : 2
+        const janCol = exact('JAN') !== -1 ? exact('JAN') : 3
+        const febCol = exact('FEB') !== -1 ? exact('FEB') : 4
+        const marCol = exact('MARCH') !== -1 ? exact('MARCH') : (exact('MAR') !== -1 ? exact('MAR') : 5)
+        const aprCol = exact('APRIL') !== -1 ? exact('APRIL') : (exact('APR') !== -1 ? exact('APR') : 6)
+        const mayCol = exact('MAY') !== -1 ? exact('MAY') : 7
+        const junCol = exact('JUNE') !== -1 ? exact('JUNE') : (exact('JUN') !== -1 ? exact('JUN') : 8)
+        const julCol = exact('JULY') !== -1 ? exact('JULY') : (exact('JUL') !== -1 ? exact('JUL') : 9)
+        const augCol = exact('AUG') !== -1 ? exact('AUG') : 10
+        const sepCol = exact('SEP') !== -1 ? exact('SEP') : 11
+        const octCol = exact('OCT') !== -1 ? exact('OCT') : 12
+        const novCol = exact('NOV') !== -1 ? exact('NOV') : 13
+        const decCol = exact('DEC') !== -1 ? exact('DEC') : 14
+        const totalCol = exact('TOTAL') !== -1 ? exact('TOTAL') : 15
+        const sharesCol = exact('SHARES') !== -1 ? exact('SHARES') : 16
+        const adminCol = exact('ADMIN') !== -1 ? exact('ADMIN') : 17
+        const savingsCol = exact('SAVINGS') !== -1 ? exact('SAVINGS') : 18
+        const mandCol = exact('MANDATORY') !== -1 ? exact('MANDATORY') : 19
+        const withCol = inc('WITHDRAW') !== -1 ? inc('WITHDRAW') : 20
+        const reqCol = inc('REQUEST') !== -1 ? inc('REQUEST') : 21
+        const diffCol = exact('DIFFERENCE') !== -1 ? exact('DIFFERENCE') : 22
+        const noSharesCol = inc('NO OF SHARE') !== -1 ? inc('NO OF SHARE') : 23
 
         for (let r = headerIdx + 1; r < rawRows.length; r++) {
           const row = rawRows[r]
           if (!row) continue
-          const rawName = String(row[nameCol] || '').trim()
-          if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
-          const member = getOrCreateSavingMember(rawName, 'Financial Year 1')
-          if (!member) continue
+          const rawName = cleanName(row[nameCol])
+          if (!rawName || rawName.toUpperCase().includes('TOTAL')) continue
 
           const correctBalance = parseAmount(row[balCol])
           const jan = parseAmount(row[janCol]); const feb = parseAmount(row[febCol]); const mar = parseAmount(row[marCol])
           const apr = parseAmount(row[aprCol]); const may = parseAmount(row[mayCol]); const jun = parseAmount(row[junCol])
           const jul = parseAmount(row[julCol]); const aug = parseAmount(row[augCol]); const sep = parseAmount(row[sepCol])
           const oct = parseAmount(row[octCol]); const nov = parseAmount(row[novCol]); const dec = parseAmount(row[decCol])
-          const total = parseAmount(row[totalCol]) || (correctBalance + jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec)
           const sharesAmt = parseAmount(row[sharesCol])
-          const admin = parseAmount(row[adminCol]) || 50000
+          const admin = parseAmount(row[adminCol])
           const savings = parseAmount(row[savingsCol])
+          const total = row[totalCol] !== '' && row[totalCol] !== undefined
+            ? parseAmount(row[totalCol])
+            : ((correctBalance + jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec) || (sharesAmt + admin + savings))
+          const mandatory = parseAmount(row[mandCol])
           const withdrawable = parseAmount(row[withCol])
-          const mandatory = parseAmount(row[mandCol]) || Math.max(0, savings - withdrawable)
           const requested = parseAmount(row[reqCol])
-          const difference = parseAmount(row[diffCol]) || (total - (sharesAmt + admin + savings))
-          const noOfShares = parseAmount(row[noSharesCol]) || Math.max(1, Math.floor(sharesAmt / 100000))
+          const difference = parseAmount(row[diffCol])
+          const noOfShares = row[noSharesCol] !== '' && row[noSharesCol] !== undefined ? parseAmount(row[noSharesCol]) : (sharesAmt > 0 ? Math.floor(sharesAmt / 100000) : 0)
+          const fileNo = Number(row[0]) || (r - headerIdx)
 
-          const hasActualYear2 = (await db.saccoYearlySavings.where({ memberId: member.id }).toArray()).some(y => y.year === '2026-2027')
-          member.sheetSource = hasActualYear2 ? 'Both Years' : 'Financial Year 1'
+          // Reuse existing Year 1 member id if re-importing
+          let member = existingMembers.find(m => m.sheetSource === 'Financial Year 1' && (cleanName(m.name).toUpperCase() === rawName.toUpperCase() || getSortedWords(m.name) === getSortedWords(rawName)))
+          const memberId = member ? member.id : crypto.randomUUID()
 
-          member.correctBalance = correctBalance
-          member.jan = jan; member.feb = feb; member.mar = mar; member.apr = apr; member.may = may; member.jun = jun
-          member.jul = jul; member.aug = aug; member.sep = sep; member.oct = oct; member.nov = nov; member.dec = dec
-          member.total = total
-          member.shares = sharesAmt
-          member.admin = admin
-          member.savings = savings
-          member.mandatory = mandatory
-          member.withdrawable = withdrawable
-          member.requested = requested
-          member.difference = difference
-          member.noOfShares = noOfShares
-          membersToPutMap.set(member.id, member)
+          // Check if matches an investor via 2 familiar names
+          const sub = rawName.includes('&') ? rawName.split('&').map(s => s.trim()) : [rawName]
+          const matchedInv = existingInvestors.find(i => sub.some(p => matchTwoFamiliarNames(p, i.name)))
+          const cats = ['Saving Member']
+          if (matchedInv) {
+            cats.push(matchedInv.category || matchedInv.investorType || 'Money Maker')
+          }
 
-          yearlyToPut.push({ id: crypto.randomUUID(), memberId: member.id, year: '2026', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
+          const memberRec = {
+            id: memberId,
+            name: rawName,
+            phone: member?.phone || '',
+            nin: member?.nin || '',
+            category: cats,
+            photo: member?.photo || '',
+            correctBalance,
+            jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec,
+            total,
+            shares: sharesAmt,
+            admin,
+            savings,
+            mandatory,
+            withdrawable,
+            requested,
+            difference,
+            noOfShares,
+            no: fileNo,
+            sheetSource: 'Financial Year 1',
+            createdAt: member?.createdAt || now
+          }
+
+          membersToPutMap.set(memberId, memberRec)
+          sharesToPut.push({ id: crypto.randomUUID(), memberId, shareCount: noOfShares, createdAt: now })
+          savingsToPut.push({ id: crypto.randomUUID(), memberId, savingAmount: savings || total, updatedAt: now })
+          yearlyToPut.push({ id: crypto.randomUUID(), memberId, year: '2026', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
           year1Count++
         }
-      } else if (shouldParseYear2) {
-        // --- PARSE FINANCIAL YEAR 2 ---
-        const findCol = (kw) => headers.findIndex(h => h.includes(kw))
-        let janCol = findCol('JAN'); let febCol = findCol('FEB'); let marCol = findCol('MAR')
-        let aprCol = findCol('APR'); let mayCol = findCol('MAY'); let junCol = findCol('JUN')
-        let julCol = findCol('JUL'); let augCol = findCol('AUG'); let sepCol = findCol('SEP')
-        let octCol = findCol('OCT'); let novCol = findCol('NOV'); let decCol = findCol('DEC')
-        let totalCol = findCol('TOTAL'); let sharesCol = findCol('SHARES'); let adminCol = findCol('ADMIN')
-        let savingsCol = findCol('SAVINGS'); let mandCol = findCol('MANDATORY'); let withCol = findCol('WITHDRAW')
-        let diffCol = findCol('DIFFERENCE'); let reqCol = findCol('REQUEST'); let noSharesCol = findCol('NO OF SHARE')
+      }
 
-        if (janCol === -1) janCol = 2; if (febCol === -1) febCol = 3; if (marCol === -1) marCol = 4
-        if (aprCol === -1) aprCol = 5; if (mayCol === -1) mayCol = 6; if (junCol === -1) junCol = 7
-        if (julCol === -1) julCol = 8; if (augCol === -1) augCol = 9; if (sepCol === -1) sepCol = 10
-        if (octCol === -1) octCol = 11; if (novCol === -1) novCol = 12; if (decCol === -1) decCol = 13
-        if (totalCol === -1) totalCol = 14; if (sharesCol === -1) sharesCol = 15; if (adminCol === -1) adminCol = 16
-        if (savingsCol === -1) savingsCol = 17; if (mandCol === -1) mandCol = 18; if (withCol === -1) withCol = 19
-        if (diffCol === -1) diffCol = 20; if (reqCol === -1) reqCol = 21; if (noSharesCol === -1) noSharesCol = 22
+      // =========================================================================
+      // 2. PARSE FINANCIAL YEAR 2 (Strictly 200 members, exact columns)
+      // =========================================================================
+      else if (mode === 'year2') {
+        const exact = (name) => headers.findIndex(h => h === name)
+        const inc = (kw) => headers.findIndex(h => h.includes(kw))
+
+        const nameCol = exact('NAMES') !== -1 ? exact('NAMES') : (exact('NAME') !== -1 ? exact('NAME') : 1)
+        const janCol = exact('JAN') !== -1 ? exact('JAN') : 2
+        const febCol = exact('FEB') !== -1 ? exact('FEB') : 3
+        const marCol = exact('MARCH') !== -1 ? exact('MARCH') : (exact('MAR') !== -1 ? exact('MAR') : 4)
+        const aprCol = exact('APRIL') !== -1 ? exact('APRIL') : (exact('APR') !== -1 ? exact('APR') : 5)
+        const mayCol = exact('MAY') !== -1 ? exact('MAY') : 6
+        const junCol = exact('JUNE') !== -1 ? exact('JUNE') : (exact('JUN') !== -1 ? exact('JUN') : 7)
+        const julCol = exact('JULY') !== -1 ? exact('JULY') : (exact('JUL') !== -1 ? exact('JUL') : 8)
+        const augCol = exact('AUG') !== -1 ? exact('AUG') : 9
+        const sepCol = exact('SEP') !== -1 ? exact('SEP') : 10
+        const octCol = exact('OCT') !== -1 ? exact('OCT') : 11
+        const novCol = exact('NOV') !== -1 ? exact('NOV') : 12
+        const decCol = exact('DEC') !== -1 ? exact('DEC') : 13
+        const totalCol = exact('TOTAL') !== -1 ? exact('TOTAL') : 14
+        const sharesCol = exact('SHARES') !== -1 ? exact('SHARES') : 15
+        const adminCol = exact('ADMIN') !== -1 ? exact('ADMIN') : 16
+        const savingsCol = exact('SAVINGS') !== -1 ? exact('SAVINGS') : 17
+        const mandCol = exact('MANDATORY') !== -1 ? exact('MANDATORY') : 18
+        const withCol = inc('WITHDRAW') !== -1 ? inc('WITHDRAW') : 19
+        const diffCol = exact('DIFFERENCE') !== -1 ? exact('DIFFERENCE') : 20
+        const reqCol = inc('REQUEST') !== -1 ? inc('REQUEST') : 21
+        const noSharesCol = inc('NO OF SHARE') !== -1 ? inc('NO OF SHARE') : 22
 
         for (let r = headerIdx + 1; r < rawRows.length; r++) {
           const row = rawRows[r]
           if (!row) continue
-          const rawName = String(row[nameCol] || '').trim()
-          if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
-          const member = getOrCreateSavingMember(rawName, 'Financial Year 2')
-          if (!member) continue
+          const rawName = cleanName(row[nameCol])
+          if (!rawName || rawName === '=' || rawName.toUpperCase().includes('TOTAL') || String(row[0]).toUpperCase().includes('TOTAL')) continue
 
           const jan = parseAmount(row[janCol]); const feb = parseAmount(row[febCol]); const mar = parseAmount(row[marCol])
           const apr = parseAmount(row[aprCol]); const may = parseAmount(row[mayCol]); const jun = parseAmount(row[junCol])
           const jul = parseAmount(row[julCol]); const aug = parseAmount(row[augCol]); const sep = parseAmount(row[sepCol])
           const oct = parseAmount(row[octCol]); const nov = parseAmount(row[novCol]); const dec = parseAmount(row[decCol])
-          const total = parseAmount(row[totalCol]) || (jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec)
           const sharesAmt = parseAmount(row[sharesCol])
-          const admin = parseAmount(row[adminCol]) || 50000
+          const admin = parseAmount(row[adminCol])
           const savings = parseAmount(row[savingsCol])
+          const total = row[totalCol] !== '' && row[totalCol] !== undefined
+            ? parseAmount(row[totalCol])
+            : ((jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec) || (sharesAmt + admin + savings))
+          const mandatory = parseAmount(row[mandCol])
           const withdrawable = parseAmount(row[withCol])
-          const mandatory = parseAmount(row[mandCol]) || Math.max(0, savings - withdrawable)
-          const difference = parseAmount(row[diffCol]) || (total - (sharesAmt + admin + savings))
+          const difference = parseAmount(row[diffCol])
           const requested = parseAmount(row[reqCol])
-          const noOfShares = parseAmount(row[noSharesCol]) || Math.max(1, Math.floor(sharesAmt / 100000))
+          const noOfShares = row[noSharesCol] !== '' && row[noSharesCol] !== undefined ? parseAmount(row[noSharesCol]) : (sharesAmt > 0 ? Math.floor(sharesAmt / 100000) : 0)
+          const fileNo = Number(row[0]) || (r - headerIdx)
 
-          if (member.sheetSource === 'Financial Year 1') {
-            member.sheetSource = 'Both Years'
-            member.total += total
-            member.shares = Math.max(member.shares, sharesAmt)
-            member.noOfShares = Math.max(member.noOfShares, noOfShares)
-          } else if (!member.sheetSource || member.sheetSource === 'Member') {
-            member.sheetSource = 'Financial Year 2'
-            member.jan = jan; member.feb = feb; member.mar = mar; member.apr = apr; member.may = may; member.jun = jun
-            member.jul = jul; member.aug = aug; member.sep = sep; member.oct = oct; member.nov = nov; member.dec = dec
-            member.total = total
-            member.shares = sharesAmt
-            member.admin = admin
-            member.savings = savings
-            member.mandatory = mandatory
-            member.withdrawable = withdrawable
-            member.difference = difference
-            member.requested = requested
-            member.noOfShares = noOfShares
+          // Reuse existing Year 2 member id if re-importing
+          let member = existingMembers.find(m => m.sheetSource === 'Financial Year 2' && (cleanName(m.name).toUpperCase() === rawName.toUpperCase() || getSortedWords(m.name) === getSortedWords(rawName)))
+          const memberId = member ? member.id : crypto.randomUUID()
+
+          // Check if matches an investor via 2 familiar names
+          const sub = rawName.includes('&') ? rawName.split('&').map(s => s.trim()) : [rawName]
+          const matchedInv = existingInvestors.find(i => sub.some(p => matchTwoFamiliarNames(p, i.name)))
+          const cats = ['Saving Member']
+          if (matchedInv) {
+            cats.push(matchedInv.category || matchedInv.investorType || 'Money Maker')
           }
-          membersToPutMap.set(member.id, member)
 
-          yearlyToPut.push({ id: crypto.randomUUID(), memberId: member.id, year: '2026-2027', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
+          const memberRec = {
+            id: memberId,
+            name: rawName,
+            phone: member?.phone || '',
+            nin: member?.nin || '',
+            category: cats,
+            photo: member?.photo || '',
+            correctBalance: 0,
+            jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec,
+            total,
+            shares: sharesAmt,
+            admin,
+            savings,
+            mandatory,
+            withdrawable,
+            difference,
+            requested,
+            noOfShares,
+            no: fileNo,
+            sheetSource: 'Financial Year 2',
+            createdAt: member?.createdAt || now
+          }
+
+          membersToPutMap.set(memberId, memberRec)
+          sharesToPut.push({ id: crypto.randomUUID(), memberId, shareCount: noOfShares, createdAt: now })
+          savingsToPut.push({ id: crypto.randomUUID(), memberId, savingAmount: savings || total, updatedAt: now })
+          yearlyToPut.push({ id: crypto.randomUUID(), memberId, year: '2026-2027', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
           year2Count++
+        }
+      }
+
+      // =========================================================================
+      // 3. PARSE INVESTMENT CLUB (Strictly 78 investors, exact categories)
+      // =========================================================================
+      else if (mode === 'investors') {
+        const exact = (name) => headers.findIndex(h => h === name)
+        const inc = (kw) => headers.findIndex(h => h.includes(kw))
+
+        const noCol = exact('NO') !== -1 ? exact('NO') : (exact('#') !== -1 ? exact('#') : 0)
+        const nameCol = exact('NAME') !== -1 ? exact('NAME') : (exact('NAMES') !== -1 ? exact('NAMES') : 1)
+        const catCol = exact('CATEGORY') !== -1 ? exact('CATEGORY') : 2
+        const progCol = exact('AMOUNT') !== -1 ? exact('AMOUNT') : (inc('PROG') !== -1 ? inc('PROG') : 3)
+        const paidCol = exact('PAID') !== -1 ? exact('PAID') : (inc('INVEST') !== -1 ? inc('INVEST') : 4)
+        const balCol = inc('BAL') !== -1 ? inc('BAL') : 5
+        const mmCol = exact('MM') !== -1 ? exact('MM') : 6
+        const nfCol = exact('NF') !== -1 ? exact('NF') : 7
+
+        for (let r = headerIdx + 1; r < rawRows.length; r++) {
+          const row = rawRows[r]
+          if (!row) continue
+          const rawName = cleanName(row[nameCol])
+          if (!rawName || rawName.toUpperCase().includes('TOTAL')) continue
+
+          const category = normalizeInvestorCategory(row[catCol])
+          const programAmount = parseAmount(row[progCol])
+          const investmentAmount = parseAmount(row[paidCol])
+          const balance = parseAmount(row[balCol])
+          const moneyMakerAmount = parseUnits(row[mmCol])
+          const cowsPerYear = parseUnits(row[nfCol])
+          const status = (balance === 0 && investmentAmount > 0) ? 'CLEARED' : 'PENDING'
+          const fileNo = Number(row[noCol]) || (r - headerIdx)
+
+          // Link to member if exists via 2 familiar names
+          const subNames = rawName.includes('&') ? rawName.split('&').map(s => s.trim()) : [rawName]
+          const matchedMember = existingMembers.find(m => subNames.some(p => matchTwoFamiliarNames(p, m.name)))
+          const memberId = matchedMember ? matchedMember.id : ''
+
+          // Reuse existing investor id if re-importing
+          const existingInv = existingInvestors.find(i => (cleanName(i.name).toUpperCase() === rawName.toUpperCase()) || (i.no && Number(i.no) === fileNo))
+          const invId = existingInv ? existingInv.id : crypto.randomUUID()
+
+          investorsToPut.push({
+            id: invId,
+            memberId,
+            name: rawName,
+            category,
+            investorType: category,
+            investmentPhase: 'Phase 3',
+            marketingStrategy: false,
+            programAmount,
+            investmentAmount,
+            balance,
+            status,
+            moneyMakerAmount,
+            cowsPerYear,
+            no: fileNo,
+            createdAt: existingInv?.createdAt || now
+          })
+          investorCount++
         }
       }
     }
