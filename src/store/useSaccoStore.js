@@ -184,21 +184,17 @@ export const useSaccoStore = create((set, get) => ({
       db.saccoYearlySavings.toArray()
     ])
 
-    // Fast-seed from deduplicated seed if local DB is empty
-    if (members.length === 0 && seedData && Array.isArray(seedData.members) && seedData.members.length > 0) {
-      console.log('⚡ Local database empty. Populating from clean deduplicated seed...')
-      await db.saccoMembers.bulkPut(seedData.members)
-      if (seedData.shares?.length) await db.saccoShares.bulkPut(seedData.shares)
-      if (seedData.savings?.length) await db.saccoSavings.bulkPut(seedData.savings)
-      if (seedData.yearlySavings?.length) await db.saccoYearlySavings.bulkPut(seedData.yearlySavings)
-      if (seedData.investors?.length) await db.saccoInvestors.bulkPut(seedData.investors)
-
-      // Reload
-      members = await db.saccoMembers.toArray()
-      shares = await db.saccoShares.toArray()
-      investors = await db.saccoInvestors.toArray()
-      savings = await db.saccoSavings.toArray()
-      yearlySavings = await db.saccoYearlySavings.toArray()
+    // If local database is empty, sync from Supabase cloud (never force seedData)
+    if (members.length === 0) {
+      try {
+        const { fetchAllSaccoFromSupabase } = await import('../services/supabaseSyncEngine')
+        await fetchAllSaccoFromSupabase()
+        members = await db.saccoMembers.toArray()
+        shares = await db.saccoShares.toArray()
+        investors = await db.saccoInvestors.toArray()
+        savings = await db.saccoSavings.toArray()
+        yearlySavings = await db.saccoYearlySavings.toArray()
+      } catch (_) {}
     }
 
     // Enforce "minimum one share" rule. Auto-heal any records with < 1 shares.
@@ -2075,10 +2071,20 @@ export const useSaccoStore = create((set, get) => ({
       let shouldParseInvestors = false
 
       if (targetMode === 'year1') {
+        // Strictly skip any sheets that belong to Year 2 or Investors
+        if (sNameUpper.includes('YEAR 2') || sNameUpper.includes('YEAR2') || sNameUpper.includes('YRS TWO') || sNameUpper.includes('INVEST')) {
+          continue
+        }
         shouldParseYear1 = true
       } else if (targetMode === 'year2') {
+        if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR1') || sNameUpper.includes('INVEST')) {
+          continue
+        }
         shouldParseYear2 = true
       } else if (targetMode === 'investors') {
+        if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR 2') || sNameUpper.includes('YRS TWO')) {
+          continue
+        }
         shouldParseInvestors = true
       } else {
         // 'auto' mode — STRICT, MUTUALLY EXCLUSIVE rules
@@ -2235,8 +2241,8 @@ export const useSaccoStore = create((set, get) => ({
           const difference = parseAmount(row[diffCol]) || (total - (sharesAmt + admin + savings))
           const noOfShares = parseAmount(row[noSharesCol]) || Math.max(1, Math.floor(sharesAmt / 100000))
 
-          if (member.sheetSource === 'Financial Year 2') member.sheetSource = 'Both Years'
-          else if (!member.sheetSource || member.sheetSource === 'Member') member.sheetSource = 'Financial Year 1'
+          const hasActualYear2 = (await db.saccoYearlySavings.where({ memberId: member.id }).toArray()).some(y => y.year === '2026-2027')
+          member.sheetSource = hasActualYear2 ? 'Both Years' : 'Financial Year 1'
 
           member.correctBalance = correctBalance
           member.jan = jan; member.feb = feb; member.mar = mar; member.apr = apr; member.may = may; member.jun = jun

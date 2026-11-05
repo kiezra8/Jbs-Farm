@@ -428,7 +428,7 @@ export default function Sacco() {
 
   // ─── Data Slicing per Module ───────────────────────────────────────────────
   const year1Members = members.filter(m => m.sheetSource === 'Financial Year 1' || m.sheetSource === 'GENERAL MEMBERSHIP' || m.sheetSource === 'Both Years')
-  const year2Members = members.filter(m => m.sheetSource === 'Financial Year 2' || m.sheetSource === 'JUNE MEMBERSHIP' || m.sheetSource === 'Both Years')
+  const year2Members = members.filter(m => m.sheetSource === 'Financial Year 2' || m.sheetSource === 'JUNE MEMBERSHIP' || (m.sheetSource === 'Both Years' && yearlySavings.some(y => y.memberId === m.id && y.year === '2026-2027')))
 
   // ─── Helper to identify if any member is an investor ────────────────────────
   const getInvestorTypeForMember = (row) => {
@@ -1830,23 +1830,45 @@ export default function Sacco() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
-                  <span className="text-slate-400 block text-[11px]">Financial Year 1</span>
-                  <span className="text-white font-bold text-sm">{importModal.result?.year1Count || 0}</span>
-                </div>
-                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
-                  <span className="text-slate-400 block text-[11px]">Financial Year 2</span>
-                  <span className="text-white font-bold text-sm">{importModal.result?.year2Count || 0}</span>
-                </div>
-                <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
-                  <span className="text-slate-400 block text-[11px]">Investment Club</span>
-                  <span className="text-white font-bold text-sm">{importModal.result?.investorCount || 0}</span>
-                </div>
-                <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1">
-                  <span className="text-emerald-400 block text-[11px] font-semibold">Total Processed</span>
-                  <span className="text-emerald-300 font-bold text-sm">{importModal.result?.totalImported || 0}</span>
-                </div>
+              <div className="space-y-3">
+                {importModal.mode === 'year1' ? (
+                  <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-center space-y-1">
+                    <span className="text-slate-400 block text-xs">Financial Year 1 Members Processed</span>
+                    <span className="text-emerald-300 font-bold text-3xl">{importModal.result?.year1Count || 0}</span>
+                    <p className="text-[11px] text-emerald-400/80 mt-1">Financial Year 2 and Investment Club were kept completely untouched.</p>
+                  </div>
+                ) : importModal.mode === 'year2' ? (
+                  <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/20 text-center space-y-1">
+                    <span className="text-slate-400 block text-xs">Financial Year 2 Members Processed</span>
+                    <span className="text-blue-300 font-bold text-3xl">{importModal.result?.year2Count || 0}</span>
+                    <p className="text-[11px] text-blue-400/80 mt-1">Financial Year 1 and Investment Club were kept completely untouched.</p>
+                  </div>
+                ) : importModal.mode === 'investors' ? (
+                  <div className="p-4 rounded-xl bg-purple-500/10 border border-purple-500/20 text-center space-y-1">
+                    <span className="text-slate-400 block text-xs">Investment Club Records Processed</span>
+                    <span className="text-purple-300 font-bold text-3xl">{importModal.result?.investorCount || 0}</span>
+                    <p className="text-[11px] text-purple-400/80 mt-1">Financial Year 1 and 2 savings were kept completely untouched.</p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                      <span className="text-slate-400 block text-[11px]">Financial Year 1</span>
+                      <span className="text-white font-bold text-sm">{importModal.result?.year1Count || 0}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                      <span className="text-slate-400 block text-[11px]">Financial Year 2</span>
+                      <span className="text-white font-bold text-sm">{importModal.result?.year2Count || 0}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-slate-800/40 border border-white/5 space-y-1">
+                      <span className="text-slate-400 block text-[11px]">Investment Club</span>
+                      <span className="text-white font-bold text-sm">{importModal.result?.investorCount || 0}</span>
+                    </div>
+                    <div className="p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 space-y-1">
+                      <span className="text-emerald-400 block text-[11px] font-semibold">Total Processed</span>
+                      <span className="text-emerald-300 font-bold text-sm">{importModal.result?.totalImported || 0}</span>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <p className="text-[11px] text-slate-400 bg-slate-800/30 p-2.5 rounded-lg border border-white/5">
