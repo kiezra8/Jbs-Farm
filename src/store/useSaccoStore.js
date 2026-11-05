@@ -204,8 +204,12 @@ export const useSaccoStore = create((set, get) => ({
     // Enforce "minimum one share" rule. Auto-heal any records with < 1 shares.
     const now = new Date().toISOString()
     
-    // Check if every member has a shares and savings record. If not, create them.
+    // Check if saving members have a shares and savings record. Pure investors NEVER get shares/savings!
     for (const member of members) {
+      const cats = normalizeCategoryArray(member.category)
+      const isSavingMember = cats.includes('Saving Member') || (member.sheetSource && member.sheetSource.includes('Year'))
+      if (!isSavingMember) continue // Pure investors: do NOT create shares or savings
+
       let share = shares.find(s => s.memberId === member.id)
       if (!share) {
         const id = crypto.randomUUID()
@@ -1943,7 +1947,20 @@ export const useSaccoStore = create((set, get) => ({
     await get().loadSaccoData()
   },
 
-  importSmartExcel: async (workbookOrBuffer) => {
+  restoreCleanDatabase: async () => {
+    set({ loading: true })
+    try {
+      const { fetchAllSaccoFromSupabase } = await import('../services/supabaseSyncEngine')
+      await fetchAllSaccoFromSupabase()
+      await get().loadSaccoData()
+      console.log('✅ Local database reset to clean cloud state!')
+    } catch (e) {
+      console.error('Reset error:', e)
+    }
+    set({ loading: false })
+  },
+
+  importSmartExcel: async (workbookOrBuffer, targetMode = 'auto') => {
     set({ loading: true })
     const now = new Date().toISOString()
     const XLSXModule = await import('xlsx')
@@ -1985,13 +2002,18 @@ export const useSaccoStore = create((set, get) => ({
     const yearlyToPut = []
     const investorsToPut = []
 
-    const getOrCreateMember = (rawName, defaultCats = ['Saving Member'], defaultSource = 'Member') => {
+    const getOrCreateSavingMember = (rawName, defaultSource = 'Financial Year 1') => {
       const cName = cleanName(rawName)
       const key = getSortedWords(cName)
       if (!key) return null
 
       if (memberMap.has(key)) {
-        return memberMap.get(key)
+        const existing = memberMap.get(key)
+        const currentCats = normalizeCategoryArray(existing.category)
+        if (!currentCats.includes('Saving Member')) {
+          existing.category = [...currentCats, 'Saving Member']
+        }
+        return existing
       }
 
       const newId = crypto.randomUUID()
@@ -2000,7 +2022,7 @@ export const useSaccoStore = create((set, get) => ({
         name: cName,
         phone: '',
         nin: '',
-        category: defaultCats,
+        category: ['Saving Member'],
         photo: '',
         correctBalance: 0,
         jan: 0, feb: 0, mar: 0, apr: 0, may: 0, jun: 0,
@@ -2041,25 +2063,44 @@ export const useSaccoStore = create((set, get) => ({
         }
       }
       if (headerIdx === -1) {
-        if (rawRows.length > 2) headerIdx = 1
-        else headerIdx = 0
+        headerIdx = rawRows.length > 2 ? 1 : 0
       }
 
       const headers = (rawRows[headerIdx] || []).map(h => String(h).trim().toUpperCase())
-      const isInvestment = headers.includes('PROGRAM') || headers.includes('PAID') || sheetName.toUpperCase().includes('INVEST') || headers.some(h => h.includes('PROGRAM') || h.includes('PAID'))
-      const isYear1 = headers.some(h => h.includes('CORRECT BALANCE')) || String(rawRows[0]?.[1] || '').toUpperCase().includes('FULLY PAID') || sheetName.toUpperCase().includes('YEAR 1') || sheetName.toUpperCase().includes('YEAR1')
-      const isYear2 = !isInvestment && !isYear1
+      const sNameUpper = sheetName.toUpperCase()
+
+      // Determine what to parse based on targetMode and sheet contents
+      let shouldParseYear1 = false
+      let shouldParseYear2 = false
+      let shouldParseInvestors = false
+
+      if (targetMode === 'year1') {
+        shouldParseYear1 = true
+      } else if (targetMode === 'year2') {
+        shouldParseYear2 = true
+      } else if (targetMode === 'investors') {
+        shouldParseInvestors = true
+      } else {
+        // 'auto' mode — STRICT, MUTUALLY EXCLUSIVE rules
+        if (sNameUpper.includes('INVEST') || (headers.includes('PROGRAM') && (headers.includes('STATUS') || headers.includes('BALANCE')) && !headers.includes('JAN'))) {
+          shouldParseInvestors = true
+        } else if (sNameUpper.includes('YEAR 1') || sNameUpper.includes('YEAR1') || headers.some(h => h.includes('CORRECT BALANCE'))) {
+          shouldParseYear1 = true
+        } else if (sNameUpper.includes('YEAR 2') || sNameUpper.includes('YEAR2') || sNameUpper.includes('YRS TWO') || (headers.includes('JAN') && !headers.some(h => h.includes('CORRECT BALANCE')))) {
+          shouldParseYear2 = true
+        } else {
+          // Unrecognized sheet: SKIP to avoid mixing data!
+          continue
+        }
+      }
 
       let nameCol = headers.findIndex(h => h === 'NAMES' || h === 'NAME' || h === 'MEMBER NAME' || h === 'FULL NAME')
-      if (nameCol === -1) {
-        nameCol = headers.findIndex(h => h.includes('MEMBER') || h.includes('NAME'))
-      }
-      if (nameCol === -1) {
-        nameCol = 1
-      }
+      if (nameCol === -1) nameCol = headers.findIndex(h => h.includes('MEMBER') || h.includes('NAME'))
+      if (nameCol === -1) nameCol = 1
 
-      if (isInvestment) {
-        let progCol = headers.findIndex(h => h.includes('PROGRAM') || h.includes('AMOUNT'))
+      if (shouldParseInvestors) {
+        // --- PARSE INVESTMENT CLUB ---
+        let progCol = headers.findIndex(h => h.includes('PROGRAM') || h.includes('TARGET') || h.includes('AMOUNT'))
         let paidCol = headers.findIndex(h => h.includes('PAID') || h.includes('INVEST'))
         let balCol = headers.findIndex(h => h.includes('BALANCE'))
         let statusCol = headers.findIndex(h => h.includes('STATUS'))
@@ -2075,19 +2116,59 @@ export const useSaccoStore = create((set, get) => ({
           const rawName = String(row[nameCol] || '').trim()
           if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
           const rawUpper = rawName.toUpperCase()
+          const cName = cleanName(rawName)
+          const key = getSortedWords(cName)
+          if (!key) continue
+
           const isNewFarmer = rawUpper.includes('FARM') || rawUpper.includes('COW') || rawUpper.includes('HEIFER') || String(row[progCol] || '').toUpperCase().includes('FARM')
           const investorType = isNewFarmer ? 'New Farmer' : 'Money Maker'
 
-          const member = getOrCreateMember(rawName, ['Saving Member', investorType], 'INVESTMENT PHASE')
-          if (!member) continue
+          // Pure investor: NEVER auto-add 50K admin fee or SACCO shares/savings
+          let member = memberMap.get(key)
+          if (member) {
+            const currentCats = normalizeCategoryArray(member.category).filter(c => c !== 'Investor')
+            if (!currentCats.includes(investorType)) currentCats.push(investorType)
+            member.category = currentCats
+            membersToPutMap.set(member.id, member)
+          } else {
+            const newId = crypto.randomUUID()
+            member = {
+              id: newId,
+              name: cName,
+              phone: '',
+              nin: '',
+              category: [investorType],
+              photo: '',
+              correctBalance: 0,
+              jan: 0, feb: 0, mar: 0, apr: 0, may: 0, jun: 0,
+              jul: 0, aug: 0, sep: 0, oct: 0, nov: 0, dec: 0,
+              total: 0,
+              shares: 0,
+              admin: 0, // Zero admin fee
+              savings: 0, // Zero savings
+              mandatory: 0,
+              withdrawable: 0,
+              requested: 0,
+              difference: 0,
+              noOfShares: 0,
+              sheetSource: 'INVESTMENT PHASE',
+              createdAt: now
+            }
+            memberMap.set(key, member)
+            membersToPutMap.set(newId, member)
+          }
 
-          let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Investor')
-          if (!cats.includes(investorType)) cats.push(investorType)
-          member.category = cats
-          membersToPutMap.set(member.id, member)
-
-          const program = parseAmount(row[progCol]) || 8000000
+          const rawProg = parseAmount(row[progCol])
           const paid = parseAmount(row[paidCol])
+          
+          // Target: 8M, 16M, or 4M (paired half share)
+          let program = rawProg
+          if (!program || program === 0) {
+            if (paid > 8000000) program = 16000000
+            else if (paid === 4000000 && (rawUpper.includes('&') || rawUpper.includes('PAIR') || rawUpper.includes('HALF'))) program = 4000000
+            else program = 8000000
+          }
+
           const balance = parseAmount(row[balCol]) || Math.max(0, program - paid)
           const status = String(row[statusCol] || (balance === 0 && paid > 0 ? 'CLEARED' : 'PENDING')).trim()
           const isCleared = (balance === 0 && paid > 0) || status.toUpperCase() === 'CLEARED'
@@ -2104,81 +2185,46 @@ export const useSaccoStore = create((set, get) => ({
             programAmount: program,
             balance,
             status: isCleared ? 'CLEARED' : 'PENDING',
-            moneyMakerAmount: 0,
-            cowsPerYear: 0,
+            moneyMakerAmount: investorType === 'Money Maker' ? Math.round((program / 8000000) * 350000) : 0,
+            cowsPerYear: investorType === 'New Farmer' ? Math.round(program / 8000000) : 0,
             createdAt: now
           })
           investorCount++
         }
-      } else if (isYear1) {
+      } else if (shouldParseYear1) {
+        // --- PARSE FINANCIAL YEAR 1 ---
         const findCol = (kw) => headers.findIndex(h => h.includes(kw))
         let balCol = findCol('CORRECT BALANCE')
-        let janCol = findCol('JAN')
-        let febCol = findCol('FEB')
-        let marCol = findCol('MAR')
-        let aprCol = findCol('APR')
-        let mayCol = findCol('MAY')
-        let junCol = findCol('JUN')
-        let julCol = findCol('JUL')
-        let augCol = findCol('AUG')
-        let sepCol = findCol('SEP')
-        let octCol = findCol('OCT')
-        let novCol = findCol('NOV')
-        let decCol = findCol('DEC')
-        let totalCol = findCol('TOTAL')
-        let sharesCol = findCol('SHARES')
-        let adminCol = findCol('ADMIN')
-        let savingsCol = findCol('SAVINGS')
-        let mandCol = findCol('MANDATORY')
-        let withCol = findCol('WITHDRAW')
-        let reqCol = findCol('REQUEST')
-        let diffCol = findCol('DIFFERENCE')
-        let noSharesCol = findCol('NO OF SHARE')
+        let janCol = findCol('JAN'); let febCol = findCol('FEB'); let marCol = findCol('MAR')
+        let aprCol = findCol('APR'); let mayCol = findCol('MAY'); let junCol = findCol('JUN')
+        let julCol = findCol('JUL'); let augCol = findCol('AUG'); let sepCol = findCol('SEP')
+        let octCol = findCol('OCT'); let novCol = findCol('NOV'); let decCol = findCol('DEC')
+        let totalCol = findCol('TOTAL'); let sharesCol = findCol('SHARES'); let adminCol = findCol('ADMIN')
+        let savingsCol = findCol('SAVINGS'); let mandCol = findCol('MANDATORY'); let withCol = findCol('WITHDRAW')
+        let reqCol = findCol('REQUEST'); let diffCol = findCol('DIFFERENCE'); let noSharesCol = findCol('NO OF SHARE')
 
         if (balCol === -1) balCol = 2
-        if (janCol === -1) janCol = 3
-        if (febCol === -1) febCol = 4
-        if (marCol === -1) marCol = 5
-        if (aprCol === -1) aprCol = 6
-        if (mayCol === -1) mayCol = 7
-        if (junCol === -1) junCol = 8
-        if (julCol === -1) julCol = 9
-        if (augCol === -1) augCol = 10
-        if (sepCol === -1) sepCol = 11
-        if (octCol === -1) octCol = 12
-        if (novCol === -1) novCol = 13
-        if (decCol === -1) decCol = 14
-        if (totalCol === -1) totalCol = 15
-        if (sharesCol === -1) sharesCol = 16
-        if (adminCol === -1) adminCol = 17
-        if (savingsCol === -1) savingsCol = 18
-        if (mandCol === -1) mandCol = 19
-        if (withCol === -1) withCol = 20
-        if (reqCol === -1) reqCol = 21
-        if (diffCol === -1) diffCol = 22
-        if (noSharesCol === -1) noSharesCol = 23
+        if (janCol === -1) janCol = 3; if (febCol === -1) febCol = 4; if (marCol === -1) marCol = 5
+        if (aprCol === -1) aprCol = 6; if (mayCol === -1) mayCol = 7; if (junCol === -1) junCol = 8
+        if (julCol === -1) julCol = 9; if (augCol === -1) augCol = 10; if (sepCol === -1) sepCol = 11
+        if (octCol === -1) octCol = 12; if (novCol === -1) novCol = 13; if (decCol === -1) decCol = 14
+        if (totalCol === -1) totalCol = 15; if (sharesCol === -1) sharesCol = 16; if (adminCol === -1) adminCol = 17
+        if (savingsCol === -1) savingsCol = 18; if (mandCol === -1) mandCol = 19; if (withCol === -1) withCol = 20
+        if (reqCol === -1) reqCol = 21; if (diffCol === -1) diffCol = 22; if (noSharesCol === -1) noSharesCol = 23
 
         for (let r = headerIdx + 1; r < rawRows.length; r++) {
           const row = rawRows[r]
           if (!row) continue
           const rawName = String(row[nameCol] || '').trim()
           if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
-          const member = getOrCreateMember(rawName, ['Saving Member'], 'Financial Year 1')
+          const member = getOrCreateSavingMember(rawName, 'Financial Year 1')
           if (!member) continue
 
           const correctBalance = parseAmount(row[balCol])
-          const jan = parseAmount(row[janCol])
-          const feb = parseAmount(row[febCol])
-          const mar = parseAmount(row[marCol])
-          const apr = parseAmount(row[aprCol])
-          const may = parseAmount(row[mayCol])
-          const jun = parseAmount(row[junCol])
-          const jul = parseAmount(row[julCol])
-          const aug = parseAmount(row[augCol])
-          const sep = parseAmount(row[sepCol])
-          const oct = parseAmount(row[octCol])
-          const nov = parseAmount(row[novCol])
-          const dec = parseAmount(row[decCol])
+          const jan = parseAmount(row[janCol]); const feb = parseAmount(row[febCol]); const mar = parseAmount(row[marCol])
+          const apr = parseAmount(row[aprCol]); const may = parseAmount(row[mayCol]); const jun = parseAmount(row[junCol])
+          const jul = parseAmount(row[julCol]); const aug = parseAmount(row[augCol]); const sep = parseAmount(row[sepCol])
+          const oct = parseAmount(row[octCol]); const nov = parseAmount(row[novCol]); const dec = parseAmount(row[decCol])
           const total = parseAmount(row[totalCol]) || (correctBalance + jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec)
           const sharesAmt = parseAmount(row[sharesCol])
           const admin = parseAmount(row[adminCol]) || 50000
@@ -2209,73 +2255,37 @@ export const useSaccoStore = create((set, get) => ({
           yearlyToPut.push({ id: crypto.randomUUID(), memberId: member.id, year: '2026', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
           year1Count++
         }
-      } else {
-        // Year 2
+      } else if (shouldParseYear2) {
+        // --- PARSE FINANCIAL YEAR 2 ---
         const findCol = (kw) => headers.findIndex(h => h.includes(kw))
-        let janCol = findCol('JAN')
-        let febCol = findCol('FEB')
-        let marCol = findCol('MAR')
-        let aprCol = findCol('APR')
-        let mayCol = findCol('MAY')
-        let junCol = findCol('JUN')
-        let julCol = findCol('JUL')
-        let augCol = findCol('AUG')
-        let sepCol = findCol('SEP')
-        let octCol = findCol('OCT')
-        let novCol = findCol('NOV')
-        let decCol = findCol('DEC')
-        let totalCol = findCol('TOTAL')
-        let sharesCol = findCol('SHARES')
-        let adminCol = findCol('ADMIN')
-        let savingsCol = findCol('SAVINGS')
-        let mandCol = findCol('MANDATORY')
-        let withCol = findCol('WITHDRAW')
-        let diffCol = findCol('DIFFERENCE')
-        let reqCol = findCol('REQUEST')
-        let noSharesCol = findCol('NO OF SHARE')
+        let janCol = findCol('JAN'); let febCol = findCol('FEB'); let marCol = findCol('MAR')
+        let aprCol = findCol('APR'); let mayCol = findCol('MAY'); let junCol = findCol('JUN')
+        let julCol = findCol('JUL'); let augCol = findCol('AUG'); let sepCol = findCol('SEP')
+        let octCol = findCol('OCT'); let novCol = findCol('NOV'); let decCol = findCol('DEC')
+        let totalCol = findCol('TOTAL'); let sharesCol = findCol('SHARES'); let adminCol = findCol('ADMIN')
+        let savingsCol = findCol('SAVINGS'); let mandCol = findCol('MANDATORY'); let withCol = findCol('WITHDRAW')
+        let diffCol = findCol('DIFFERENCE'); let reqCol = findCol('REQUEST'); let noSharesCol = findCol('NO OF SHARE')
 
-        if (janCol === -1) janCol = 2
-        if (febCol === -1) febCol = 3
-        if (marCol === -1) marCol = 4
-        if (aprCol === -1) aprCol = 5
-        if (mayCol === -1) mayCol = 6
-        if (junCol === -1) junCol = 7
-        if (julCol === -1) julCol = 8
-        if (augCol === -1) augCol = 9
-        if (sepCol === -1) sepCol = 10
-        if (octCol === -1) octCol = 11
-        if (novCol === -1) novCol = 12
-        if (decCol === -1) decCol = 13
-        if (totalCol === -1) totalCol = 14
-        if (sharesCol === -1) sharesCol = 15
-        if (adminCol === -1) adminCol = 16
-        if (savingsCol === -1) savingsCol = 17
-        if (mandCol === -1) mandCol = 18
-        if (withCol === -1) withCol = 19
-        if (diffCol === -1) diffCol = 20
-        if (reqCol === -1) reqCol = 21
-        if (noSharesCol === -1) noSharesCol = 22
+        if (janCol === -1) janCol = 2; if (febCol === -1) febCol = 3; if (marCol === -1) marCol = 4
+        if (aprCol === -1) aprCol = 5; if (mayCol === -1) mayCol = 6; if (junCol === -1) junCol = 7
+        if (julCol === -1) julCol = 8; if (augCol === -1) augCol = 9; if (sepCol === -1) sepCol = 10
+        if (octCol === -1) octCol = 11; if (novCol === -1) novCol = 12; if (decCol === -1) decCol = 13
+        if (totalCol === -1) totalCol = 14; if (sharesCol === -1) sharesCol = 15; if (adminCol === -1) adminCol = 16
+        if (savingsCol === -1) savingsCol = 17; if (mandCol === -1) mandCol = 18; if (withCol === -1) withCol = 19
+        if (diffCol === -1) diffCol = 20; if (reqCol === -1) reqCol = 21; if (noSharesCol === -1) noSharesCol = 22
 
         for (let r = headerIdx + 1; r < rawRows.length; r++) {
           const row = rawRows[r]
           if (!row) continue
           const rawName = String(row[nameCol] || '').trim()
           if (!rawName || rawName.toUpperCase() === 'TOTALS' || rawName.toUpperCase() === 'TOTAL') continue
-          const member = getOrCreateMember(rawName, ['Saving Member'], 'Financial Year 2')
+          const member = getOrCreateSavingMember(rawName, 'Financial Year 2')
           if (!member) continue
 
-          const jan = parseAmount(row[janCol])
-          const feb = parseAmount(row[febCol])
-          const mar = parseAmount(row[marCol])
-          const apr = parseAmount(row[aprCol])
-          const may = parseAmount(row[mayCol])
-          const jun = parseAmount(row[junCol])
-          const jul = parseAmount(row[julCol])
-          const aug = parseAmount(row[augCol])
-          const sep = parseAmount(row[sepCol])
-          const oct = parseAmount(row[octCol])
-          const nov = parseAmount(row[novCol])
-          const dec = parseAmount(row[decCol])
+          const jan = parseAmount(row[janCol]); const feb = parseAmount(row[febCol]); const mar = parseAmount(row[marCol])
+          const apr = parseAmount(row[aprCol]); const may = parseAmount(row[mayCol]); const jun = parseAmount(row[junCol])
+          const jul = parseAmount(row[julCol]); const aug = parseAmount(row[augCol]); const sep = parseAmount(row[sepCol])
+          const oct = parseAmount(row[octCol]); const nov = parseAmount(row[novCol]); const dec = parseAmount(row[decCol])
           const total = parseAmount(row[totalCol]) || (jan + feb + mar + apr + may + jun + jul + aug + sep + oct + nov + dec)
           const sharesAmt = parseAmount(row[sharesCol])
           const admin = parseAmount(row[adminCol]) || 50000
@@ -2377,7 +2387,8 @@ export const useSaccoStore = create((set, get) => ({
       totalImported: membersToPut.length + investorsToPut.length,
       year1Count,
       year2Count,
-      investorCount
+      investorCount,
+      targetMode
     }
   }
 }))

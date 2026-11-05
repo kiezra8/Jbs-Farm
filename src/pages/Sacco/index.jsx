@@ -41,6 +41,7 @@ export default function Sacco() {
     updateInvestorRecord,
     deleteInvestorRecord,
     importSmartExcel,
+    restoreCleanDatabase,
     toggleInvestorType
   } = useSaccoStore()
 
@@ -158,33 +159,42 @@ export default function Sacco() {
     }
   }
 
-  // ─── Smart Excel Import Handler ─────────────────────────────────────────────
-  const handleUniversalImport = (e) => {
+  // ─── Smart Excel Import Handler with Strict Per-Tab Modes ─────────────────
+  const handleImportWithMode = (e, mode = 'auto') => {
     const file = e.target.files[0]
     if (!file) return
+
+    const modeLabels = {
+      year1: 'Financial Year 1',
+      year2: 'Financial Year 2',
+      investors: 'Investment Club',
+      auto: 'Universal Workbook'
+    }
 
     setImportModal({
       isOpen: true,
       loading: true,
       fileName: file.name,
-      step: 'Reading Excel workbook...',
+      step: `Reading ${modeLabels[mode] || ''} Excel file...`,
       result: null,
-      error: null
+      error: null,
+      mode
     })
 
     const reader = new FileReader()
     reader.onload = async (evt) => {
       try {
-        setImportModal(prev => ({ ...prev, step: 'Analyzing sheets and matching members...' }))
+        setImportModal(prev => ({ ...prev, step: `Processing ${modeLabels[mode] || ''} records strictly...` }))
         await new Promise(r => setTimeout(r, 60))
-        const res = await importSmartExcel(evt.target.result)
+        const res = await importSmartExcel(evt.target.result, mode)
         setImportModal({
           isOpen: true,
           loading: false,
           fileName: file.name,
           step: 'Import complete!',
           result: res,
-          error: null
+          error: null,
+          mode
         })
       } catch (err) {
         console.error('Import error:', err)
@@ -194,7 +204,8 @@ export default function Sacco() {
           fileName: file.name,
           step: 'Error importing file',
           result: null,
-          error: err.message || 'Failed to parse Excel file'
+          error: err.message || 'Failed to parse Excel file',
+          mode
         })
       }
       e.target.value = null
@@ -206,12 +217,15 @@ export default function Sacco() {
         fileName: file.name,
         step: 'Error',
         result: null,
-        error: 'Could not read file from disk'
+        error: 'Could not read file from disk',
+        mode
       })
       e.target.value = null
     }
     reader.readAsArrayBuffer(file)
   }
+
+  const handleUniversalImport = (e) => handleImportWithMode(e, 'auto')
 
   // ─── Expense Excel Import handler (Petty cash / Ledgers) ────────────────────
   const handleExpenseExcelImport = (e) => {
@@ -790,9 +804,9 @@ export default function Sacco() {
     <div className="space-y-6">
       {/* Universal Hidden File Pickers */}
       <input type="file" ref={universalExcelRef} onChange={handleUniversalImport} accept=".xlsx,.xls,.csv" className="hidden" />
-      <input type="file" ref={year1ExcelRef} onChange={handleUniversalImport} accept=".xlsx,.xls,.csv" className="hidden" />
-      <input type="file" ref={year2ExcelRef} onChange={handleUniversalImport} accept=".xlsx,.xls,.csv" className="hidden" />
-      <input type="file" ref={investorExcelRef} onChange={handleUniversalImport} accept=".xlsx,.xls,.csv" className="hidden" />
+      <input type="file" ref={year1ExcelRef} onChange={e => handleImportWithMode(e, 'year1')} accept=".xlsx,.xls,.csv" className="hidden" />
+      <input type="file" ref={year2ExcelRef} onChange={e => handleImportWithMode(e, 'year2')} accept=".xlsx,.xls,.csv" className="hidden" />
+      <input type="file" ref={investorExcelRef} onChange={e => handleImportWithMode(e, 'investors')} accept=".xlsx,.xls,.csv" className="hidden" />
       <input type="file" ref={expenseExcelInputRef} onChange={handleExpenseExcelImport} accept=".xlsx,.xls,.csv" className="hidden" />
 
       {/* Top Banner and Navigation Bar */}
@@ -812,9 +826,21 @@ export default function Sacco() {
           <button 
             onClick={() => universalExcelRef.current?.click()} 
             className="btn-secondary text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs"
-            title="Import a Financial Year 1, Year 2, or Investment Excel file to merge/update data"
+            title="Import a multi-sheet Excel workbook to auto-merge data"
           >
-            <Upload size={14} /> Import / Update Excel
+            <Upload size={14} /> Universal Excel
+          </button>
+          <button 
+            onClick={async () => {
+              if (window.confirm('Sync with clean cloud data from Supabase? This will refresh your local view to match the cloud records.')) {
+                await restoreCleanDatabase()
+                alert('Local view successfully synced with clean cloud data!')
+              }
+            }} 
+            className="btn-secondary text-slate-300 border border-white/10 flex items-center gap-1.5 py-1.5 px-3 text-xs hover:text-white"
+            title="Refresh and sync local database with clean cloud records"
+          >
+            <ArrowRightLeft size={14} /> Sync Cloud
           </button>
         </div>
       </div>
@@ -1552,29 +1578,68 @@ export default function Sacco() {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">PROGRAM AMOUNT (UGX)</label>
-              <input
-                required
-                type="number"
-                step="500000"
-                className="input-field w-full font-mono text-purple-300"
-                value={investorForm.programAmount || ''}
-                onChange={e => updateInvestorField('programAmount', e.target.value)}
-              />
+          <div>
+            <label className="text-xs font-semibold text-slate-400 block mb-1.5">TARGET PROGRAM AMOUNT (UGX) *</label>
+            <div className="grid grid-cols-3 gap-2 mb-2">
+              <button
+                type="button"
+                onClick={() => updateInvestorField('programAmount', 8000000)}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
+                  Number(investorForm.programAmount) === 8000000
+                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
+                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <span className="block text-sm">8,000,000</span>
+                <span className="text-[10px] font-normal text-slate-400">1 Unit / Single</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateInvestorField('programAmount', 16000000)}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
+                  Number(investorForm.programAmount) === 16000000
+                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
+                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <span className="block text-sm">16,000,000</span>
+                <span className="text-[10px] font-normal text-slate-400">2 Units / Double</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => updateInvestorField('programAmount', 4000000)}
+                className={`py-2 px-2 rounded-xl text-xs font-bold border transition-all text-center ${
+                  Number(investorForm.programAmount) === 4000000
+                    ? 'bg-purple-500/20 border-purple-500 text-purple-200 shadow-md shadow-purple-950/40'
+                    : 'bg-white/5 border-white/10 text-slate-400 hover:text-white hover:bg-white/10'
+                }`}
+              >
+                <span className="block text-sm">4,000,000</span>
+                <span className="text-[10px] font-normal text-slate-400">Paired (50% Share)</span>
+              </button>
             </div>
-            <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">PAID (UGX)</label>
-              <input
-                required
-                type="number"
-                step="100000"
-                className="input-field w-full font-mono text-emerald-300 font-bold"
-                value={investorForm.investmentAmount || ''}
-                onChange={e => updateInvestorField('investmentAmount', e.target.value)}
-              />
-            </div>
+            <input
+              required
+              type="number"
+              step="500000"
+              className="input-field w-full font-mono text-purple-300 text-xs"
+              value={investorForm.programAmount || ''}
+              onChange={e => updateInvestorField('programAmount', e.target.value)}
+              placeholder="Or enter custom target amount..."
+            />
+          </div>
+
+          <div>
+            <label className="text-xs font-semibold text-slate-400 block mb-1">AMOUNT PAID (UGX) *</label>
+            <input
+              required
+              type="number"
+              step="100000"
+              className="input-field w-full font-mono text-emerald-300 font-bold"
+              value={investorForm.investmentAmount || ''}
+              onChange={e => updateInvestorField('investmentAmount', e.target.value)}
+              placeholder="Total amount paid to date..."
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -1598,6 +1663,11 @@ export default function Sacco() {
                 <option value="PENDING">PENDING</option>
               </select>
             </div>
+          </div>
+
+          <div className="p-3 bg-slate-800/40 rounded-xl border border-white/5 text-[11px] text-slate-400 space-y-1">
+            <span className="font-semibold text-slate-300 block">SACCO vs Investment Club Integrity:</span>
+            <span>Investment Club targets (8M, 16M, or 4M paired) are dedicated to the cattle program. Investors do NOT pay 50,000 UGX SACCO admin fees or monthly savings unless they are registered members in Financial Year 1 or 2.</span>
           </div>
 
           <div className="pt-2 flex justify-end gap-2">
