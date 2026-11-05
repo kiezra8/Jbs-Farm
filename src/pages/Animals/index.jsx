@@ -120,7 +120,7 @@ export default function Animals() {
             <span className="text-xs text-emerald-400 font-medium">{row.name || 'Unnamed'}</span>
             {row.gender !== 'Male' && row.hasCalf && (
               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                🍼 Calf
+                Calf
               </span>
             )}
           </div>
@@ -134,7 +134,7 @@ export default function Animals() {
       if (row.gender === 'Male') return <span className="text-slate-500 text-xs">—</span>
       return val ? (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 border border-emerald-500/35 text-emerald-300">
-          🍼 With Calf
+          With Calf
         </span>
       ) : (
         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/5 border border-white/10 text-slate-400">
@@ -179,11 +179,11 @@ export default function Animals() {
         </div>
         <div className="glass-card p-4 flex items-center justify-between">
           <div><p className="text-xs text-slate-400">Milking Cows</p><p className="text-2xl font-display font-bold text-white">{stats.cows}</p></div>
-          <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center"><span className="text-purple-400 text-sm">♀</span></div>
+          <div className="w-8 h-8 rounded-full bg-purple-500/20 flex items-center justify-center"><span className="text-purple-400 text-xs font-bold uppercase">Female</span></div>
         </div>
         <div className="glass-card p-4 flex items-center justify-between">
           <div><p className="text-xs text-slate-400">Bulls</p><p className="text-2xl font-display font-bold text-white">{stats.bulls}</p></div>
-          <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center"><span className="text-blue-400 text-sm">♂</span></div>
+          <div className="w-8 h-8 rounded-full bg-blue-500/20 flex items-center justify-center"><span className="text-blue-400 text-xs font-bold uppercase">Male</span></div>
         </div>
         <div className="glass-card p-4 flex items-center justify-between cursor-pointer hover:bg-white/5 transition-colors border-l-2 border-l-transparent hover:border-l-red-500" onClick={() => setIsSickModalOpen(true)}>
           <div><p className="text-xs text-slate-400">Sick</p><p className="text-2xl font-display font-bold text-white">{stats.sick}</p></div>
@@ -220,7 +220,7 @@ export default function Animals() {
         
         <div className="flex items-center justify-between mb-3 text-xs text-slate-400">
           <span>Showing {filteredData.length} cattle</span>
-          <span className="text-emerald-400/90 font-medium">👉 Tip: Click or tap any row to edit</span>
+          <span className="text-emerald-400/90 font-medium">Tip: Click or tap any row to edit</span>
         </div>
 
         <DataTable columns={columns} data={filteredData} pageSize={15} onRowClick={handleOpenEdit} />
@@ -281,7 +281,7 @@ export default function Animals() {
                 <div className="flex items-center justify-between mb-2">
                   <label className="block text-xs font-semibold text-slate-300">Calf Status (Does this cow have a calf?)</label>
                   <span className="text-[11px] text-slate-400 font-medium">
-                    {formData.hasCalf ? '🍼 Nursing calf attached' : 'No calf'}
+                    {formData.hasCalf ? 'Nursing calf attached' : 'No calf'}
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
@@ -305,7 +305,7 @@ export default function Animals() {
                         : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'
                     }`}
                   >
-                    <span>🍼</span>
+                    
                     <span>With Calf</span>
                   </button>
                 </div>
@@ -373,7 +373,7 @@ export default function Animals() {
               <div className="mt-3">
                 {selectedAnimal.hasCalf ? (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/20 border border-emerald-500/40 text-emerald-300">
-                    🍼 With Calf
+                    With Calf
                   </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white/10 border border-white/20 text-slate-300">

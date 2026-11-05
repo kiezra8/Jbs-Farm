@@ -47,7 +47,7 @@ export default function Topbar() {
           <Menu size={18} />
         </button>
         <div>
-          <h1 className="font-display font-bold text-base text-white leading-none">{title}</h1>
+          <h1 className="font-display font-bold text-base font-bold leading-none ${darkMode ? 'text-white' : 'text-slate-900'}">{title}</h1>
           <p className="text-xs text-slate-500 mt-0.5">{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
         </div>
       </div>
@@ -56,7 +56,11 @@ export default function Topbar() {
       <div className="flex items-center gap-2">
         {/* Sync Status */}
         <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs"
-          style={{ background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.08)' }}
+          style={{
+        background: darkMode ? 'rgba(255,255,255,0.06)' : '#f1f5f9',
+        border: darkMode ? '1px solid rgba(255,255,255,0.08)' : '1px solid #e2e8f0',
+        color: darkMode ? '#cbd5e1' : '#475569'
+      }}
           title={isSyncing ? 'Data is saved locally. Cloud backup in progress...' : syncError ? 'Sync failed — data saved locally, will retry automatically' : isOnline ? `Last cloud sync at ${lastSynced ? format(new Date(lastSynced), 'HH:mm') : '—'}` : 'Offline — changes saved locally and will sync when reconnected'}
         >
           {isSyncing ? (

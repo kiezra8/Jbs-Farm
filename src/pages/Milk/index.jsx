@@ -1094,31 +1094,31 @@ export default function Milk() {
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-blue-500">
-              <div><p className="text-xs text-slate-400">Today's Total</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayTotal)}</p></div><span className="text-2xl opacity-80">🥛</span>
+              <div><p className="text-xs text-slate-400">Today's Total</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayTotal)}</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-amber-500">
-              <div><p className="text-xs text-slate-400">Yesterday</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.yesterdayTotal)}</p></div><span className="text-2xl opacity-80">📉</span>
+              <div><p className="text-xs text-slate-400">Yesterday</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.yesterdayTotal)}</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-green-500">
-              <div><p className="text-xs text-slate-400">Change</p><p className={`text-2xl font-display font-bold ${stats.change >= 0 ? 'text-green-400' : 'text-red-400'}`}>{stats.change > 0 ? '+' : ''}{stats.change}%</p></div><span className="text-2xl opacity-80">📊</span>
+              <div><p className="text-xs text-slate-400">Change</p><p className={`text-2xl font-display font-bold ${stats.change >= 0 ? 'text-green-400' : 'text-red-400'}`}>{stats.change > 0 ? '+' : ''}{stats.change}%</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-purple-500">
-              <div><p className="text-xs text-slate-400">This Month</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.monthTotal)}</p></div><span className="text-2xl opacity-80">🗓️</span>
+              <div><p className="text-xs text-slate-400">This Month</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.monthTotal)}</p></div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-rose-500">
-              <div><p className="text-xs text-slate-400">Given to Calves Today</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayCalves)}</p></div><span className="text-2xl opacity-80">🍼</span>
+              <div><p className="text-xs text-slate-400">Given to Calves Today</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayCalves)}</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-teal-500">
-              <div><p className="text-xs text-slate-400">Net Amount Today</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayNet)}</p></div><span className="text-2xl opacity-80">📦</span>
+              <div><p className="text-xs text-slate-400">Net Amount Today</p><p className="text-2xl font-display font-bold text-white">{formatLiters(stats.todayNet)}</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-emerald-500">
-              <div><p className="text-xs text-slate-400">Today's Revenue</p><p className="text-xl font-display font-bold text-white">{new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX' }).format(stats.todayRevenue)}</p></div><span className="text-2xl opacity-80">💰</span>
+              <div><p className="text-xs text-slate-400">Today's Revenue</p><p className="text-xl font-display font-bold text-white">{new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX' }).format(stats.todayRevenue)}</p></div>
             </div>
             <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-indigo-500">
-              <div><p className="text-xs text-slate-400">Month's Revenue</p><p className="text-xl font-display font-bold text-white">{new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX' }).format(stats.monthRevenue)}</p></div><span className="text-2xl opacity-80">💎</span>
+              <div><p className="text-xs text-slate-400">Month's Revenue</p><p className="text-xl font-display font-bold text-white">{new Intl.NumberFormat('en-UG', { style: 'currency', currency: 'UGX' }).format(stats.monthRevenue)}</p></div>
             </div>
           </div>
 
@@ -1233,7 +1233,7 @@ export default function Milk() {
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-white/10">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <span>🥛 Weekly Milk Production Report</span>
+                  <span>Weekly Milk Production Report</span>
                   {weeklyCowFilter !== 'all' && targetWeeklyCow && (
                     <span className="text-xs font-normal px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                       {targetWeeklyCow.name} ({targetWeeklyCow.tagNumber})
@@ -1528,7 +1528,7 @@ export default function Milk() {
             <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4 pb-4 border-b border-white/10">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <span>🗓️ Monthly Milk Production Report</span>
+                  <span>Monthly Milk Production Report</span>
                   {monthlyCowFilter !== 'all' && targetMonthlyCow && (
                     <span className="text-xs font-normal px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                       {targetMonthlyCow.name} ({targetMonthlyCow.tagNumber})
@@ -1892,7 +1892,7 @@ export default function Milk() {
 
                     {/* Morning */}
                     <div className="bg-emerald-500/10 border border-emerald-500/30 p-2.5 rounded-xl space-y-2">
-                      <span className="block text-xs font-bold text-emerald-300">🌅 Morning</span>
+                      <span className="block text-xs font-bold text-emerald-300">Morning</span>
                       <div>
                         <label className="block text-[10px] text-emerald-400/80 mb-1">Yield (L)</label>
                         <input
@@ -1904,7 +1904,7 @@ export default function Milk() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">To Calves (L)</label>
                         <input
                           type="number" step="0.1" min="0" placeholder="0.0"
                           className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
@@ -1916,7 +1916,7 @@ export default function Milk() {
 
                     {/* Afternoon */}
                     <div className="bg-amber-500/10 border border-amber-500/30 p-2.5 rounded-xl space-y-2">
-                      <span className="block text-xs font-bold text-amber-300">☀️ Afternoon</span>
+                      <span className="block text-xs font-bold text-amber-300">Afternoon</span>
                       <div>
                         <label className="block text-[10px] text-amber-400/80 mb-1">Yield (L)</label>
                         <input
@@ -1928,7 +1928,7 @@ export default function Milk() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">To Calves (L)</label>
                         <input
                           type="number" step="0.1" min="0" placeholder="0.0"
                           className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
@@ -1940,7 +1940,7 @@ export default function Milk() {
 
                     {/* Evening */}
                     <div className="bg-blue-500/10 border border-blue-500/30 p-2.5 rounded-xl space-y-2">
-                      <span className="block text-xs font-bold text-blue-300">🌙 Evening</span>
+                      <span className="block text-xs font-bold text-blue-300">Evening</span>
                       <div>
                         <label className="block text-[10px] text-blue-400/80 mb-1">Yield (L)</label>
                         <input
@@ -1952,7 +1952,7 @@ export default function Milk() {
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-rose-400/80 mb-1">🍼 To Calves (L)</label>
+                        <label className="block text-[10px] text-rose-400/80 mb-1">To Calves (L)</label>
                         <input
                           type="number" step="0.1" min="0" placeholder="0.0"
                           className="w-full bg-slate-900/80 border border-rose-500/20 rounded-lg px-2.5 py-1.5 text-rose-300 font-semibold text-sm outline-none focus:border-rose-400"
@@ -2008,7 +2008,7 @@ export default function Milk() {
       <Modal
         isOpen={isNameModalOpen}
         onClose={() => setIsNameModalOpen(false)}
-        title="🏷️ Identify / Name Previous Cows"
+        title="Identify / Name Previous Cows"
       >
         <div className="space-y-4 text-xs">
           <p className="text-slate-400">

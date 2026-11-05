@@ -56,7 +56,7 @@ export default function DataTable({ columns, data, pageSize = 10, emptyMessage =
               <tr>
                 <td colSpan={columns.length} className="text-center py-12 text-slate-500">
                   <div className="flex flex-col items-center gap-2">
-                    <span className="text-3xl">🐄</span>
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">No Records</span>
                     <span>{emptyMessage}</span>
                   </div>
                 </td>

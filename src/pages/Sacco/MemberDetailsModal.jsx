@@ -326,7 +326,7 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                               : 'bg-blue-500/20 text-blue-300 border-blue-500/40 cursor-default'
                             : 'bg-slate-800 text-slate-400 border-white/5 hover:bg-slate-700 hover:text-white'
                         }`}>
-                          {cat} {isSaving && '✓'}
+                          {cat} {isSaving && '(Core)'}
                         </button>
                       )
                     })}
@@ -353,10 +353,10 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
               ].map(({ key, label }) => {
                 const paid = Number(biodata[key]) > 0
                 return (
-                  <div key={key} className={`relative rounded-xl border p-2 transition-all ${paid ? 'border-emerald-500/40 bg-emerald-500/5' : 'border-red-500/30 bg-red-500/5'}`}>
+                  <div key={key} className={`relative rounded-xl border p-2 transition-all ${paid ? 'PAID' : 'DUE'}`}>
                     <div className="flex items-center justify-between mb-1">
-                      <label className={`block text-[10px] font-semibold ${paid ? 'text-emerald-400' : 'text-red-400'}`}>{label}</label>
-                      <span className={`text-[8px] font-bold px-1 rounded ${paid ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{paid ? '✓' : '✗'}</span>
+                      <label className={`block text-[10px] font-semibold ${paid ? 'PAID' : 'DUE'}`}>{label}</label>
+                      <span className={`text-[8px] font-bold px-1 rounded ${paid ? 'PAID' : 'DUE'}`}>{paid ? 'PAID' : 'DUE'}</span>
                     </div>
                     <input type="number" className="w-full bg-transparent text-xs text-white outline-none border-none" value={biodata[key]} onChange={e => handleMonthChange(key, e.target.value)} />
                   </div>
@@ -496,7 +496,7 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                   <p className="text-xs text-slate-400 mb-1">Remaining Balance</p>
                   <p className="text-xl font-bold">
                     {isCleared ? (
-                      <span className="text-emerald-400">Nill ✓</span>
+                      <span className="text-emerald-400">Nill (Cleared)</span>
                     ) : (
                       <span className="text-red-400">{formatUGX(remBal)}</span>
                     )}
@@ -532,8 +532,8 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                 <div>
                   <label className="block text-xs font-medium text-slate-400 mb-1">Investor Type</label>
                   <select className="input-field bg-slate-900 text-white" value={investorData.investorType || investorData.category || 'Money Maker'} onChange={e => setInvestorData({...investorData, investorType: e.target.value, category: e.target.value})}>
-                    <option value="Money Maker" className="bg-slate-900 text-white">💰 Money Maker</option>
-                    <option value="New Farmer" className="bg-slate-900 text-white">🌱 New Farmer</option>
+                    <option value="Money Maker" className="bg-slate-900 text-white"> Money Maker</option>
+                    <option value="New Farmer" className="bg-slate-900 text-white"> New Farmer</option>
                   </select>
                 </div>
                 <div>

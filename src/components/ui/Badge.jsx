@@ -45,11 +45,11 @@ export function StatusBadge({ status }) {
 // Health type badge
 export function HealthBadge({ type }) {
   const map = {
-    'Vaccination': { variant: 'blue',   label: '💉 Vaccination' },
-    'Treatment':   { variant: 'red',    label: '🏥 Treatment' },
-    'Deworming':   { variant: 'amber',  label: '🔬 Deworming' },
-    'Vet Visit':   { variant: 'purple', label: '👨‍⚕️ Vet Visit' },
-    'Mortality':   { variant: 'gray',   label: '💀 Mortality' },
+    'Vaccination': { variant: 'blue',   label: 'Vaccination' },
+    'Treatment':   { variant: 'red',    label: 'Treatment' },
+    'Deworming':   { variant: 'amber',  label: 'Deworming' },
+    'Vet Visit':   { variant: 'purple', label: 'Vet Visit' },
+    'Mortality':   { variant: 'gray',   label: 'Mortality' },
   }
   const cfg = map[type] || { variant: 'gray', label: type }
   return <Badge variant={cfg.variant}>{cfg.label}</Badge>
@@ -58,9 +58,9 @@ export function HealthBadge({ type }) {
 // Priority badge
 export function PriorityBadge({ priority }) {
   const map = {
-    'High':   { variant: 'red',   label: '🔴 High' },
-    'Medium': { variant: 'amber', label: '🟡 Medium' },
-    'Low':    { variant: 'green', label: '🟢 Low' },
+    'High':   { variant: 'red',   label: 'High' },
+    'Medium': { variant: 'amber', label: 'Medium' },
+    'Low':    { variant: 'green', label: 'Low' },
   }
   const cfg = map[priority] || { variant: 'gray', label: priority }
   return <Badge variant={cfg.variant}>{cfg.label}</Badge>

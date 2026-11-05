@@ -113,16 +113,16 @@ export default function Breeding() {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-purple-500">
-          <div><p className="text-xs text-slate-400">Pregnant Cows</p><p className="text-2xl font-display font-bold text-white">{stats.pregnant}</p></div><span className="text-2xl opacity-80">🤰</span>
+          <div><p className="text-xs text-slate-400">Pregnant Cows</p><p className="text-2xl font-display font-bold text-white">{stats.pregnant}</p></div>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-blue-500">
-          <div><p className="text-xs text-slate-400">Artificial Services</p><p className="text-2xl font-display font-bold text-white">{stats.ai}</p></div><span className="text-2xl opacity-80">🧬</span>
+          <div><p className="text-xs text-slate-400">Artificial Services</p><p className="text-2xl font-display font-bold text-white">{stats.ai}</p></div>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-green-500">
-          <div><p className="text-xs text-slate-400">Calved</p><p className="text-2xl font-display font-bold text-white">{stats.calved}</p></div><span className="text-2xl opacity-80">🐄</span>
+          <div><p className="text-xs text-slate-400">Calved</p><p className="text-2xl font-display font-bold text-white">{stats.calved}</p></div>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-amber-500">
-          <div><p className="text-xs text-slate-400">Heat Cycles</p><p className="text-2xl font-display font-bold text-white">{stats.heatCycles}</p></div><span className="text-2xl opacity-80">🔥</span>
+          <div><p className="text-xs text-slate-400">Heat Cycles</p><p className="text-2xl font-display font-bold text-white">{stats.heatCycles}</p></div>
         </div>
       </div>
 

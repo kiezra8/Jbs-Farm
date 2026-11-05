@@ -26,7 +26,7 @@ const navItems = [
 ]
 
 export default function Sidebar() {
-  const { sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenu } = useUIStore()
+  const { darkMode, sidebarCollapsed, toggleSidebar, mobileMenuOpen, setMobileMenu } = useUIStore()
   const { logout, user } = useAuthStore()
   const { isOnline, isSyncing } = useSyncStore()
   const { unreadCount } = useNotificationStore()
@@ -59,7 +59,7 @@ export default function Sidebar() {
         }}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
+        <div className="flex items-center justify-between p-4 border-b" style={{ borderColor: darkMode ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.08)' }}>
           <AnimatePresence mode="wait">
             {!sidebarCollapsed && (
               <motion.div
@@ -72,7 +72,7 @@ export default function Sidebar() {
                   J
                 </div>
                 <div>
-                  <p className="font-display font-bold text-sm text-white leading-none">JBS Farm</p>
+                  <p className={`font-display font-bold text-sm leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>JBS Farm</p>
                   <p className="text-[10px] text-slate-500 mt-0.5">Management System</p>
                 </div>
               </motion.div>
@@ -129,13 +129,13 @@ export default function Sidebar() {
         {/* User + Collapse */}
         <div className="p-3 border-t space-y-1" style={{ borderColor: 'rgba(255,255,255,0.06)' }}>
           {!sidebarCollapsed && (
-            <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl mb-1" style={{ background: 'rgba(255,255,255,0.05)' }}>
+            <div className="flex items-center gap-2.5 px-2 py-2 rounded-xl mb-1" style={{ background: darkMode ? 'rgba(255,255,255,0.05)' : '#f8fafc', border: darkMode ? 'none' : '1px solid #e2e8f0' }}>
               <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0"
                 style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
                 {user?.name?.[0] || 'A'}
               </div>
               <div className="min-w-0">
-                <p className="text-xs font-medium text-white truncate">{user?.name || 'Admin'}</p>
+                <p className={`text-xs font-medium truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>{user?.name || 'Admin'}</p>
                 <p className="text-[10px] text-slate-500 capitalize">{user?.role || 'admin'}</p>
               </div>
             </div>

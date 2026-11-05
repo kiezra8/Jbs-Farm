@@ -36,7 +36,7 @@ export default function Notifications() {
                 className={`p-4 flex items-start gap-4 transition-colors ${!n.read ? 'bg-white/5' : 'hover:bg-white/5'}`}
                 onClick={() => !n.read && markRead(n.id)}
               >
-                <div className="text-2xl mt-1">{n.icon || '🔔'}</div>
+                
                 <div className="flex-1 min-w-0">
                   <div className="flex justify-between items-start mb-1">
                     <h4 className={`text-sm ${!n.read ? 'text-white font-semibold' : 'text-slate-300 font-medium'}`}>{n.title}</h4>

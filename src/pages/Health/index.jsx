@@ -129,19 +129,19 @@ export default function Health() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-blue-500">
           <div><p className="text-xs text-slate-400">Vaccinations</p><p className="text-2xl font-display font-bold text-white">{stats.vaccinations}</p></div>
-          <span className="text-2xl opacity-80">💉</span>
+          <span className="text-2xl opacity-80"></span>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-red-500">
           <div><p className="text-xs text-slate-400">Treatments</p><p className="text-2xl font-display font-bold text-white">{stats.treatments}</p></div>
-          <span className="text-2xl opacity-80">🏥</span>
+          <span className="text-2xl opacity-80"></span>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-amber-500">
           <div><p className="text-xs text-slate-400">Deworming</p><p className="text-2xl font-display font-bold text-white">{stats.deworming}</p></div>
-          <span className="text-2xl opacity-80">🔬</span>
+          <span className="text-2xl opacity-80"></span>
         </div>
         <div className="glass-card p-4 flex items-center justify-between border-l-2 border-l-purple-500">
           <div><p className="text-xs text-slate-400">Vet Visits</p><p className="text-2xl font-display font-bold text-white">{stats.vetVisits}</p></div>
-          <span className="text-2xl opacity-80">👨‍⚕️</span>
+          <span className="text-2xl opacity-80"></span>
         </div>
       </div>
 

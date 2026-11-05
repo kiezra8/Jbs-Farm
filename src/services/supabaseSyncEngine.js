@@ -172,6 +172,12 @@ export async function forceUploadSaccoToSupabase() {
           if (dexieTable === 'saccoMembers' && typeof cleanRecord.category === 'string') {
             cleanRecord.category = [cleanRecord.category]
           }
+          if (dexieTable === 'saccoYearlySavings') {
+            const allowedCols = ['id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt']
+            for (const k of Object.keys(cleanRecord)) {
+              if (!allowedCols.includes(k)) delete cleanRecord[k]
+            }
+          }
           return cleanRecord
         })
 
@@ -207,6 +213,12 @@ export async function upsertSaccoRecord(dexieTable, record) {
     const cleanRecord = { ...record }
     if (dexieTable === 'saccoMembers' && typeof cleanRecord.category === 'string') {
       cleanRecord.category = [cleanRecord.category]
+    }
+    if (dexieTable === 'saccoYearlySavings') {
+      const allowedCols = ['id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt'];
+      for (const k of Object.keys(cleanRecord)) {
+        if (!allowedCols.includes(k)) delete cleanRecord[k];
+      }
     }
 
     const { error } = await supabase

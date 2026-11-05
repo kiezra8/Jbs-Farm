@@ -76,9 +76,9 @@ export default function Finance() {
     try {
       const { forceUploadSaccoToSupabase } = await import('../../services/supabaseSyncEngine')
       const count = await forceUploadSaccoToSupabase()
-      alert(`✅ Synced ${count} records to cloud. All devices will now see the latest data.`)
+      alert(` Synced ${count} records to cloud. All devices will now see the latest data.`)
     } catch (err) {
-      alert('❌ Sync failed: ' + (err.message || 'Unknown error'))
+      alert(' Sync failed: ' + (err.message || 'Unknown error'))
     } finally {
       setIsSyncing(false)
     }
@@ -560,7 +560,7 @@ export default function Finance() {
   </table>
 
   <div class="pdf-hint">
-    💡 To save as PDF: Press <strong>Ctrl+P</strong> → Change destination to <strong>"Save as PDF"</strong> → Click Save
+    Note: To save as PDF: Press <strong>Ctrl+P</strong> → Change destination to <strong>"Save as PDF"</strong> → Click Save
   </div>
 </body>
 </html>`
@@ -684,9 +684,9 @@ export default function Finance() {
             <button
               className="text-xs flex items-center gap-1.5 py-1.5 px-3 rounded-xl font-medium border border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20 transition-colors"
               onClick={async () => {
-                if (window.confirm('⚠️ This will permanently delete ALL petty cash transactions from all devices. You can then re-import your Excel file fresh.\n\nAre you sure?')) {
+                if (window.confirm(' This will permanently delete ALL petty cash transactions from all devices. You can then re-import your Excel file fresh.\n\nAre you sure?')) {
                   await clearAllTransactions()
-                  alert('✅ All transactions cleared. You can now re-import your Excel file.')
+                  alert(' All transactions cleared. You can now re-import your Excel file.')
                 }
               }}
               title="Delete all transactions and re-import"
@@ -755,7 +755,7 @@ export default function Finance() {
             <div className="flex items-center gap-3 flex-wrap">
               {/* Milk price per litre input */}
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-slate-500 whitespace-nowrap">🥛 Price / Litre</span>
+                <span className="text-[10px] text-slate-500 whitespace-nowrap">Price / Litre</span>
                 <div className="flex items-center rounded-lg overflow-hidden border" style={{ borderColor: 'rgba(6,182,212,0.35)', background: 'rgba(6,182,212,0.08)' }}>
                   <span className="px-2 text-[10px] text-cyan-400 font-medium border-r" style={{ borderColor: 'rgba(6,182,212,0.25)' }}>Ushs</span>
                   <input
@@ -938,7 +938,7 @@ export default function Finance() {
                     {/* Milk income row */}
                     <div className="flex items-center justify-between">
                       <span className="text-xs text-cyan-400 flex items-center gap-1">
-                        🥛 Milk Income
+                        Milk Income
                       </span>
                       <span className="text-xs font-bold text-cyan-400">{formatUGX(selectedMonthData.milkRevenue)}</span>
                     </div>
@@ -1008,7 +1008,7 @@ export default function Finance() {
                 </>
               ) : (
                 <div className="flex flex-col items-center justify-center h-32 text-slate-600">
-                  <span className="text-2xl mb-1">📋</span>
+                  <FileText size={28} className="text-slate-500 mb-1" />
                   <span className="text-xs">No transactions or milk records in {selectedMonthData.fullLabel}</span>
                 </div>
               )}
