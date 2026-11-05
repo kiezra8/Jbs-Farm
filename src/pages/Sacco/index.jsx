@@ -379,9 +379,34 @@ export default function Sacco() {
   const year1Members = members.filter(m => m.sheetSource === 'Financial Year 1' || m.sheetSource === 'GENERAL MEMBERSHIP' || m.sheetSource === 'Both Years')
   const year2Members = members.filter(m => m.sheetSource === 'Financial Year 2' || m.sheetSource === 'JUNE MEMBERSHIP' || m.sheetSource === 'Both Years')
 
+  // ─── Helper to identify if any member is an investor ────────────────────────
+  const getInvestorTypeForMember = (row) => {
+    if (!row) return null
+    const inv = investors.find(i => (row.id && i.memberId === row.id) || (row.name && i.name && i.name.trim().toLowerCase() === row.name.trim().toLowerCase()))
+    if (inv) return inv.investorType || 'Money Maker'
+    const cats = Array.isArray(row.category) ? row.category : [row.category || '']
+    if (cats.includes('New Farmer')) return 'New Farmer'
+    if (cats.includes('Money Maker')) return 'Money Maker'
+    return null
+  }
+
   // Filtered lists
-  const filteredYear1 = year1Members.filter(m => (m.name || '').toLowerCase().includes(searchQuery.toLowerCase().trim()))
-  const filteredYear2 = year2Members.filter(m => (m.name || '').toLowerCase().includes(searchQuery.toLowerCase().trim()))
+  const filteredYear1 = year1Members.filter(m => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q) return true
+    const nameMatch = (m.name || '').toLowerCase().includes(q)
+    const invType = (getInvestorTypeForMember(m) || '').toLowerCase()
+    const invMatch = invType.includes(q) || (q === 'investor' && !!invType)
+    return nameMatch || invMatch
+  })
+  const filteredYear2 = year2Members.filter(m => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q) return true
+    const nameMatch = (m.name || '').toLowerCase().includes(q)
+    const invType = (getInvestorTypeForMember(m) || '').toLowerCase()
+    const invMatch = invType.includes(q) || (q === 'investor' && !!invType)
+    return nameMatch || invMatch
+  })
   const filteredInvestors = investors.filter(i => {
     const matchesSearch = (i.name || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
     const matchesStatus = investorStatusFilter ? i.status === investorStatusFilter : true
@@ -429,11 +454,25 @@ export default function Sacco() {
   // Year 1 Columns
   const year1Columns = [
     { key: 'index', label: '#', render: (_, __, i) => <span className="text-slate-500 font-medium text-xs">{i + 1}</span> },
-    { key: 'name', label: 'NAMES', render: (val, row) => (
-      <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
-        {val}
-      </button>
-    )},
+    { key: 'name', label: 'NAMES', render: (val, row) => {
+      const invType = getInvestorTypeForMember(row)
+      return (
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
+            {val}
+          </button>
+          {invType ? (
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${
+              invType === 'New Farmer'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+            }`} title={`JBS Investment Club: ${invType}`}>
+              {invType}
+            </span>
+          ) : null}
+        </div>
+      )
+    }},
     { key: 'correctBalance', label: 'CORRECT BALANCE AS AT 30TH JAN 2026', render: (v) => <span className="font-mono text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'jan', label: 'JAN', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'feb', label: 'FEB', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
@@ -486,11 +525,25 @@ export default function Sacco() {
   // Year 2 Columns
   const year2Columns = [
     { key: 'index', label: '#', render: (_, __, i) => <span className="text-slate-500 font-medium text-xs">{i + 1}</span> },
-    { key: 'name', label: 'NAMES', render: (val, row) => (
-      <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
-        {val}
-      </button>
-    )},
+    { key: 'name', label: 'NAMES', render: (val, row) => {
+      const invType = getInvestorTypeForMember(row)
+      return (
+        <div className="flex items-center gap-2 flex-wrap">
+          <button onClick={() => { setDetailedMemberId(row.id); setIsDetailsModalOpen(true) }} className="font-semibold text-emerald-400 hover:text-emerald-300 text-left underline decoration-emerald-500/30">
+            {val}
+          </button>
+          {invType ? (
+            <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold tracking-wide uppercase ${
+              invType === 'New Farmer'
+                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+            }`} title={`JBS Investment Club: ${invType}`}>
+              {invType}
+            </span>
+          ) : null}
+        </div>
+      )
+    }},
     { key: 'jan', label: 'JAN', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'feb', label: 'FEB', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'mar', label: 'MARCH', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
