@@ -1248,7 +1248,7 @@ export default function Sacco() {
           </div>
 
           {/* Investment Table */}
-          <DataTable columns={investorColumns} data={filteredInvestors} pageSize={15} />
+          <DataTable columns={investorColumns} data={filteredInvestors} pageSize={100} />
         </div>
       )}
 

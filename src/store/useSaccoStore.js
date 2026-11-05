@@ -2067,6 +2067,7 @@ export const useSaccoStore = create((set, get) => ({
     const savingsToPut = []
     const yearlyToPut = []
     const investorsToPut = []
+    const transactionsToPut = []
 
     // Helper to detect sheet type reliably
     const detectSheet = (rawRows) => {
@@ -2218,6 +2219,23 @@ export const useSaccoStore = create((set, get) => ({
           savingsToPut.push({ id: crypto.randomUUID(), memberId, savingAmount: savings || total, updatedAt: now })
           yearlyToPut.push({ id: crypto.randomUUID(), memberId, year: '2026', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
           year1Count++
+
+          // Generate transaction history for this Year 1 member
+          if (total > 0) {
+            transactionsToPut.push({
+              id: crypto.randomUUID(),
+              memberId,
+              date: '2026-01-30',
+              type: 'Income',
+              source: 'Import',
+              category: 'Year 1 Contribution',
+              amount: total,
+              description: `Financial Year 1 imported contribution for ${rawName}`,
+              paymentMethod: 'Bank/Cash',
+              isBanked: true,
+              createdAt: now
+            })
+          }
         }
       }
 
@@ -2314,6 +2332,23 @@ export const useSaccoStore = create((set, get) => ({
           savingsToPut.push({ id: crypto.randomUUID(), memberId, savingAmount: savings || total, updatedAt: now })
           yearlyToPut.push({ id: crypto.randomUUID(), memberId, year: '2026-2027', jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec, total, createdAt: now })
           year2Count++
+
+          // Generate transaction history for this Year 2 member
+          if (total > 0) {
+            transactionsToPut.push({
+              id: crypto.randomUUID(),
+              memberId,
+              date: '2026-06-26',
+              type: 'Income',
+              source: 'Import',
+              category: 'Year 2 Contribution',
+              amount: total,
+              description: `Financial Year 2 imported contribution for ${rawName}`,
+              paymentMethod: 'Bank/Cash',
+              isBanked: true,
+              createdAt: now
+            })
+          }
         }
       }
 
@@ -2375,6 +2410,23 @@ export const useSaccoStore = create((set, get) => ({
             createdAt: existingInv?.createdAt || now
           })
           investorCount++
+
+          // Generate transaction history for this investor
+          if (investmentAmount > 0) {
+            transactionsToPut.push({
+              id: crypto.randomUUID(),
+              memberId,
+              date: '2026-02-01',
+              type: 'Income',
+              source: 'Import',
+              category: 'Investment Club',
+              amount: investmentAmount,
+              description: `JBS Investment Club payment - ${category} - ${rawName}`,
+              paymentMethod: 'Bank',
+              isBanked: true,
+              createdAt: now
+            })
+          }
         }
       }
     }
@@ -2390,6 +2442,17 @@ export const useSaccoStore = create((set, get) => ({
     }
     if (investorsToPut.length > 0) {
       await db.saccoInvestors.bulkPut(investorsToPut)
+    }
+
+    // Clear existing import-generated transactions for categories being re-imported, then insert fresh ones
+    if (transactionsToPut.length > 0) {
+      const importCategories = [...new Set(transactionsToPut.map(t => t.category))]
+      const existingImportTxs = await db.saccoTransactions.where('source').equals('Import').toArray()
+      const toDelete = existingImportTxs.filter(t => importCategories.includes(t.category)).map(t => t.id)
+      if (toDelete.length > 0) {
+        await db.saccoTransactions.bulkDelete(toDelete)
+      }
+      await db.saccoTransactions.bulkPut(transactionsToPut)
     }
 
     // 2. Immediately refresh UI store so user sees data in real time
@@ -2431,6 +2494,11 @@ export const useSaccoStore = create((set, get) => ({
         if (investorsToPut.length > 0) {
           for (let i = 0; i < investorsToPut.length; i += 300) {
             await supabase.from('saccoInvestors').upsert(investorsToPut.slice(i, i + 300), { onConflict: 'id' })
+          }
+        }
+        if (transactionsToPut.length > 0) {
+          for (let i = 0; i < transactionsToPut.length; i += 300) {
+            await supabase.from('saccoTransactions').upsert(transactionsToPut.slice(i, i + 300), { onConflict: 'id' })
           }
         }
       } catch (e) {
