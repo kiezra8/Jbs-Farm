@@ -885,13 +885,13 @@ export default function Sacco() {
           </button>
           <button 
             onClick={async () => {
-              if (window.confirm('Sync with clean cloud data from Supabase? This will refresh your local view to match the cloud records.')) {
-                await restoreCleanDatabase()
-                alert('Local view successfully synced with clean cloud data!')
+              const res = await restoreCleanDatabase()
+              if (res?.success) {
+                alert('Cloud synchronization complete! All members, investors, and records are up to date across all devices.')
               }
             }} 
             className="btn-secondary text-slate-300 border border-white/10 flex items-center gap-1.5 py-1.5 px-3 text-xs hover:text-white"
-            title="Refresh and sync local database with clean cloud records"
+            title="Refresh and sync local database with cloud records across all devices"
           >
             <ArrowRightLeft size={14} /> Sync Cloud
           </button>

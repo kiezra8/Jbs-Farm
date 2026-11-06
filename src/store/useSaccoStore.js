@@ -2006,14 +2006,40 @@ export const useSaccoStore = create((set, get) => ({
   restoreCleanDatabase: async () => {
     set({ loading: true })
     try {
-      const { fetchAllSaccoFromSupabase } = await import('../services/supabaseSyncEngine')
+      const { fetchAllSaccoFromSupabase, forceUploadSaccoToSupabase } = await import('../services/supabaseSyncEngine')
+      const localCount = await db.saccoMembers.count()
+      if (localCount > 0) {
+        await forceUploadSaccoToSupabase()
+      }
       await fetchAllSaccoFromSupabase()
       await get().loadSaccoData()
-      console.log('✅ Local database reset to clean cloud state!')
+      console.log('✅ Local database synced with cloud state!')
+      return { success: true }
     } catch (e) {
-      console.error('Reset error:', e)
+      console.error('Sync error:', e)
+      return { success: false, error: e.message }
+    } finally {
+      set({ loading: false })
     }
-    set({ loading: false })
+  },
+
+  syncWithCloud: async () => {
+    set({ loading: true })
+    try {
+      const { fetchAllSaccoFromSupabase, forceUploadSaccoToSupabase } = await import('../services/supabaseSyncEngine')
+      const localCount = await db.saccoMembers.count()
+      if (localCount > 0) {
+        await forceUploadSaccoToSupabase()
+      }
+      await fetchAllSaccoFromSupabase()
+      await get().loadSaccoData()
+      return { success: true }
+    } catch (e) {
+      console.error('Sync error:', e)
+      return { success: false, error: e.message }
+    } finally {
+      set({ loading: false })
+    }
   },
 
   importSmartExcel: async (workbookOrBuffer, targetMode = 'auto') => {
@@ -2463,42 +2489,41 @@ export const useSaccoStore = create((set, get) => ({
     ;(async () => {
       try {
         const { supabase } = await import('../services/supabaseClient')
+        const { sanitizeForSupabase } = await import('../services/supabaseSyncEngine')
         if (membersToPut.length > 0) {
-          for (let i = 0; i < membersToPut.length; i += 300) {
-            await supabase.from('saccoMembers').upsert(membersToPut.slice(i, i + 300), { onConflict: 'id' })
+          const clean = membersToPut.map(m => sanitizeForSupabase('saccoMembers', m))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoMembers').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
         if (sharesToPut.length > 0) {
-          for (let i = 0; i < sharesToPut.length; i += 300) {
-            await supabase.from('saccoShares').upsert(sharesToPut.slice(i, i + 300), { onConflict: 'id' })
+          const clean = sharesToPut.map(s => sanitizeForSupabase('saccoShares', s))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoShares').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
         if (savingsToPut.length > 0) {
-          for (let i = 0; i < savingsToPut.length; i += 300) {
-            await supabase.from('saccoSavings').upsert(savingsToPut.slice(i, i + 300), { onConflict: 'id' })
+          const clean = savingsToPut.map(s => sanitizeForSupabase('saccoSavings', s))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoSavings').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
         if (yearlyToPut.length > 0) {
-          const allowed = ['id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt']
-          const cleanYearly = yearlyToPut.map(y => {
-            const clean = { ...y }
-            for (const k of Object.keys(clean)) {
-              if (!allowed.includes(k)) delete clean[k]
-            }
-            return clean
-          })
-          for (let i = 0; i < cleanYearly.length; i += 300) {
-            await supabase.from('saccoYearlySavings').upsert(cleanYearly.slice(i, i + 300), { onConflict: 'id' })
+          const clean = yearlyToPut.map(y => sanitizeForSupabase('saccoYearlySavings', y))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoYearlySavings').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
         if (investorsToPut.length > 0) {
-          for (let i = 0; i < investorsToPut.length; i += 300) {
-            await supabase.from('saccoInvestors').upsert(investorsToPut.slice(i, i + 300), { onConflict: 'id' })
+          const clean = investorsToPut.map(inv => sanitizeForSupabase('saccoInvestors', inv))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoInvestors').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
         if (transactionsToPut.length > 0) {
-          for (let i = 0; i < transactionsToPut.length; i += 300) {
-            await supabase.from('saccoTransactions').upsert(transactionsToPut.slice(i, i + 300), { onConflict: 'id' })
+          const clean = transactionsToPut.map(tx => sanitizeForSupabase('saccoTransactions', tx))
+          for (let i = 0; i < clean.length; i += 300) {
+            await supabase.from('saccoTransactions').upsert(clean.slice(i, i + 300), { onConflict: 'id' })
           }
         }
       } catch (e) {

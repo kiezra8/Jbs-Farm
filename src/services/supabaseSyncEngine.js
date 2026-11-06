@@ -34,10 +34,72 @@ const TABLE_MAP = {
   finances:           'finances',
 }
 
+export const ALLOWED_COLS = {
+  saccoMembers: [
+    'id', 'name', 'phone', 'nin', 'category', 'photo',
+    'correctBalance', 'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+    'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total',
+    'shares', 'admin', 'savings', 'mandatory', 'withdrawable',
+    'requested', 'difference', 'noOfShares', 'sheetSource', 'createdAt'
+  ],
+  saccoShares: ['id', 'memberId', 'shareCount', 'createdAt'],
+  saccoInvestors: [
+    'id', 'memberId', 'name', 'category', 'investorType',
+    'investmentPhase', 'marketingStrategy', 'programAmount',
+    'investmentAmount', 'balance', 'moneyMakerAmount', 'cowsPerYear',
+    'status', 'createdAt'
+  ],
+  saccoTransactions: [
+    'id', 'date', 'type', 'source', 'category', 'amount',
+    'paymentMethod', 'isBanked', 'description', 'createdAt'
+  ],
+  saccoSavings: ['id', 'memberId', 'savingAmount', 'updatedAt'],
+  saccoYearlySavings: [
+    'id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may',
+    'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt'
+  ],
+  finances: [
+    'id', 'date', 'type', 'source', 'category', 'amount',
+    'description', 'reference', 'createdAt', 'updatedAt'
+  ]
+}
+
+export function sanitizeForSupabase(table, record) {
+  if (!record) return record
+  const allowed = ALLOWED_COLS[table]
+  if (!allowed) return { ...record }
+  const clean = {}
+  for (const k of allowed) {
+    if (record[k] !== undefined) clean[k] = record[k]
+  }
+  if (table === 'saccoMembers' && typeof clean.category === 'string') {
+    clean.category = [clean.category]
+  }
+  if (table === 'saccoTransactions' && record.memberId && (!clean.description || !clean.description.includes('[mid:'))) {
+    clean.description = (`[mid:${record.memberId}] ` + (clean.description || '')).trim()
+  }
+  return clean
+}
+
+export function restoreFromSupabase(table, record) {
+  if (!record) return record
+  const clean = { ...record }
+  if (table === 'saccoMembers') {
+    clean.category = cleanCategory(clean.category)
+  }
+  if (table === 'saccoTransactions' && clean.description && clean.description.includes('[mid:')) {
+    const match = clean.description.match(/^\[mid:([^\]]+)\]\s*(.*)$/)
+    if (match) {
+      clean.memberId = match[1]
+      clean.description = match[2]
+    }
+  }
+  return clean
+}
+
 let realtimeChannels = []
 let skipHooks = {}
 let isSyncingAll = false
-
 
 function cleanCategory(cat) {
   if (!cat) return ['Saving Member']
@@ -73,7 +135,7 @@ function cleanCategory(cat) {
 export async function fetchAllSaccoFromSupabase() {
   if (isSyncingAll) return
   isSyncingAll = true
-  console.log('⬇  Fetching Sacco data from Supabase...')
+  console.log('⬇ Fetching Sacco data from Supabase...')
 
   // Prevent local auto-creation or writes from triggering writes back to Supabase
   SACCO_TABLES.forEach(t => { skipHooks[t] = true })
@@ -82,7 +144,6 @@ export async function fetchAllSaccoFromSupabase() {
     for (const dexieTable of SACCO_TABLES) {
       const sbTable = TABLE_MAP[dexieTable]
       try {
-        // Paginate through ALL rows — Supabase defaults to 1000 row limit per request
         let allData = []
         let from = 0
         const PAGE_SIZE = 1000
@@ -99,22 +160,14 @@ export async function fetchAllSaccoFromSupabase() {
           }
 
           if (!data || data.length === 0) break
-
           allData = allData.concat(data)
 
-          // If we got fewer rows than PAGE_SIZE we've reached the end
           if (data.length < PAGE_SIZE) break
-
           from += PAGE_SIZE
         }
+
         if (allData.length > 0) {
-          const cleanData = allData.map(record => {
-            const cleanRecord = { ...record }
-            if (dexieTable === 'saccoMembers') {
-              cleanRecord.category = cleanCategory(cleanRecord.category)
-            }
-            return cleanRecord
-          })
+          const cleanData = allData.map(record => restoreFromSupabase(dexieTable, record))
           await db[dexieTable].bulkPut(cleanData)
           console.log(`✅ Loaded ${cleanData.length} records into local [${dexieTable}]`)
         }
@@ -123,7 +176,7 @@ export async function fetchAllSaccoFromSupabase() {
       }
     }
 
-    // Notify Sacco store to refresh its UI state only once after all tables are loaded
+    // Refresh UI state across stores
     try {
       const { useSaccoStore } = await import('../store/useSaccoStore')
       const state = useSaccoStore.getState()
@@ -132,7 +185,6 @@ export async function fetchAllSaccoFromSupabase() {
       }
     } catch (_) {}
 
-    // Also reload Finance store so Finance page reflects pulled data
     try {
       const { useFinanceStore } = await import('../store/useFinanceStore')
       const fState = useFinanceStore.getState()
@@ -151,7 +203,7 @@ export async function fetchAllSaccoFromSupabase() {
 
 // ─── Push ALL local Sacco data to Supabase ──────────────────────────────────
 export async function forceUploadSaccoToSupabase() {
-  console.log('⬆️  Pushing all local Sacco data to Supabase...')
+  console.log('⬆️ Pushing all local Sacco data to Supabase...')
 
   let grandTotal = 0
   for (const dexieTable of SACCO_TABLES) {
@@ -160,26 +212,9 @@ export async function forceUploadSaccoToSupabase() {
       const records = await db[dexieTable].toArray()
       if (records.length === 0) continue
 
-      // Supabase upsert handles inserts + updates gracefully
-      // Process in chunks of 500 to avoid request size limits
-      for (let i = 0; i < records.length; i += 500) {
-        const chunk = records.slice(i, i + 500)
-        
-        // Clean columns to avoid foreign key issues or extra property issues
-        const cleanChunk = chunk.map(record => {
-          const cleanRecord = { ...record }
-          // If category is string in IndexedDB (from legacy data), convert it to array for JSONB column compatibility
-          if (dexieTable === 'saccoMembers' && typeof cleanRecord.category === 'string') {
-            cleanRecord.category = [cleanRecord.category]
-          }
-          if (dexieTable === 'saccoYearlySavings') {
-            const allowedCols = ['id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt']
-            for (const k of Object.keys(cleanRecord)) {
-              if (!allowedCols.includes(k)) delete cleanRecord[k]
-            }
-          }
-          return cleanRecord
-        })
+      for (let i = 0; i < records.length; i += 300) {
+        const chunk = records.slice(i, i + 300)
+        const cleanChunk = chunk.map(record => sanitizeForSupabase(dexieTable, record))
 
         const { error } = await supabase
           .from(sbTable)
@@ -195,7 +230,7 @@ export async function forceUploadSaccoToSupabase() {
       console.log(`✅ Pushed ${records.length} records to Supabase [${sbTable}]`)
     } catch (e) {
       console.error(`Error pushing ${dexieTable}:`, e)
-      throw e // rethrow to bubble up to UI
+      throw e
     }
   }
 
@@ -210,22 +245,14 @@ export async function upsertSaccoRecord(dexieTable, record) {
   if (!sbTable) return
 
   try {
-    const cleanRecord = { ...record }
-    if (dexieTable === 'saccoMembers' && typeof cleanRecord.category === 'string') {
-      cleanRecord.category = [cleanRecord.category]
-    }
-    if (dexieTable === 'saccoYearlySavings') {
-      const allowedCols = ['id', 'memberId', 'year', 'jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec', 'total', 'createdAt'];
-      for (const k of Object.keys(cleanRecord)) {
-        if (!allowedCols.includes(k)) delete cleanRecord[k];
-      }
-    }
-
+    const cleanRecord = sanitizeForSupabase(dexieTable, record)
     const { error } = await supabase
       .from(sbTable)
       .upsert(cleanRecord, { onConflict: 'id' })
     if (error) {
       console.warn(`⚠️ Supabase upsert failed for ${sbTable}:`, error.message)
+    } else {
+      console.log(`✅ Pushed 1 record to Supabase [${sbTable}]`)
     }
   } catch (e) {
     console.warn(`upsertSaccoRecord error (${sbTable}):`, e)
@@ -266,7 +293,6 @@ export async function clearSaccoTable(dexieTable) {
 
 // ─── Setup Supabase Realtime listeners for all Sacco tables ─────────────────
 export function initSupabaseSaccoSync() {
-  // Tear down any old channels first
   realtimeChannels.forEach(ch => supabase.removeChannel(ch))
   realtimeChannels = []
 
@@ -282,32 +308,19 @@ export function initSupabaseSaccoSync() {
           skipHooks[dexieTable] = true
           try {
             if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
-              const record = { ...payload.new }
-              if (dexieTable === 'saccoMembers' && typeof record.category === 'string') {
-                try {
-                  if (record.category.trim().startsWith('[')) {
-                    record.category = JSON.parse(record.category)
-                  } else {
-                    record.category = record.category.split(',').map(c => c.trim()).filter(Boolean)
-                  }
-                } catch (_) {
-                  record.category = [record.category]
-                }
-              }
+              const record = restoreFromSupabase(dexieTable, payload.new)
               await db[dexieTable].put(record)
             } else if (payload.eventType === 'DELETE') {
               await db[dexieTable].delete(payload.old.id)
             }
 
             if (dexieTable === 'finances') {
-              // Reload Finance store for finance table changes
               try {
                 const { useFinanceStore } = await import('../store/useFinanceStore')
                 const fState = useFinanceStore.getState()
                 if (typeof fState.loadTransactions === 'function') await fState.loadTransactions()
               } catch (_) {}
             } else {
-              // Reload Sacco UI
               const { useSaccoStore } = await import('../store/useSaccoStore')
               const state = useSaccoStore.getState()
               if (typeof state.loadSaccoData === 'function') {
@@ -336,7 +349,6 @@ export function setupSaccoDexieHooks() {
   saccoHooksInitialized = true
 
   for (const dexieTable of SACCO_TABLES) {
-    // CREATE
     db[dexieTable].hook('creating', function (primKey, obj) {
       if (skipHooks[dexieTable] || isSyncingAll) return
       this.onsuccess = function (generatedKey) {
@@ -344,7 +356,6 @@ export function setupSaccoDexieHooks() {
       }
     })
 
-    // UPDATE
     db[dexieTable].hook('updating', function (mods, primKey, obj) {
       if (skipHooks[dexieTable] || isSyncingAll) return
       const fullRecord = { ...obj, ...mods }
@@ -353,7 +364,6 @@ export function setupSaccoDexieHooks() {
       }
     })
 
-    // DELETE
     db[dexieTable].hook('deleting', function (primKey) {
       if (skipHooks[dexieTable] || isSyncingAll) return
       this.onsuccess = function () {
@@ -382,6 +392,5 @@ export function initSaccoSync() {
     if (navigator.onLine) fetchAllSaccoFromSupabase()
   })
 
-  // Expose push helper globally for emergency manual syncs
   window.pushSaccoToCloud = forceUploadSaccoToSupabase
 }
