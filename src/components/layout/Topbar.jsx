@@ -47,7 +47,7 @@ export default function Topbar() {
           <Menu size={18} />
         </button>
         <div>
-          <h1 className="font-display font-bold text-base font-bold leading-none ${darkMode ? 'text-white' : 'text-slate-900'}">{title}</h1>
+          <h1 className={`font-display font-bold text-base leading-none ${darkMode ? 'text-white' : 'text-slate-900'}`}>{title}</h1>
           <p className="text-xs text-slate-500 mt-0.5">{format(new Date(), 'EEEE, d MMMM yyyy')}</p>
         </div>
       </div>
