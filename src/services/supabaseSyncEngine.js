@@ -240,7 +240,7 @@ export async function forceUploadSaccoToSupabase() {
 
 // ─── Upsert a single Sacco record to Supabase ───────────────────────────────
 export async function upsertSaccoRecord(dexieTable, record) {
-  if (!record || !record.id || skipHooks[dexieTable] || isSyncingAll) return
+  if (!record || !record.id || skipHooks[dexieTable]) return
   const sbTable = TABLE_MAP[dexieTable]
   if (!sbTable) return
 

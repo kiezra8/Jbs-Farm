@@ -71,13 +71,17 @@ export async function fetchAllFromFirebase() {
   const getAnimalStore = () => import('../store/useAnimalStore').then(m => m.useAnimalStore?.getState?.())
   const getFinanceStore= () => import('../store/useFinanceStore').then(m => m.useFinanceStore?.getState?.())
   const getStaffStore  = () => import('../store/useStaffStore').then(m => m.useStaffStore?.getState?.())
+  const getFeedStore   = () => import('../store/useFeedStore').then(m => m.useFeedStore?.getState?.())
+  const getNotifStore  = () => import('../store/useNotificationStore').then(m => m.useNotificationStore?.getState?.())
 
   // Map each Dexie table to the store reload function that should run when it changes
   // Note: Sacco tables removed — they are now handled by supabaseSyncEngine
   const MILK_TABLES  = new Set(['milkRecords'])
   const ANIMAL_TABLES= new Set(['animals','healthRecords','breedingRecords'])
   const FINANCE_TABLES=new Set(['finances'])
-  const STAFF_TABLES = new Set(['staff','attendance'])
+  const STAFF_TABLES = new Set(['staff','attendance','tasks'])
+  const FEED_TABLES  = new Set(['feedInventory','feedTransactions'])
+  const NOTIF_TABLES = new Set(['notifications'])
 
   // Debounce: avoid reloading the same store many times in one snapshot batch
   let saccoReloadTimer = null
@@ -104,6 +108,8 @@ export async function fetchAllFromFirebase() {
   const animalT = { current: null }
   const financeT= { current: null }
   const staffT  = { current: null }
+  const feedT   = { current: null }
+  const notifT  = { current: null }
 
   try {
     for (const [dexieTable, firebaseCollection] of Object.entries(SYNC_TABLES)) {
@@ -147,7 +153,11 @@ export async function fetchAllFromFirebase() {
               } else if (FINANCE_TABLES.has(dexieTable)) {
                 scheduleReload(financeT, 400, getFinanceStore, 'loadTransactions')
               } else if (STAFF_TABLES.has(dexieTable)) {
-                scheduleReload(staffT, 400, getStaffStore, 'loadStaff')
+                scheduleReload(staffT, 400, getStaffStore, 'loadAll')
+              } else if (FEED_TABLES.has(dexieTable)) {
+                scheduleReload(feedT, 400, getFeedStore, 'loadAll')
+              } else if (NOTIF_TABLES.has(dexieTable)) {
+                scheduleReload(notifT, 400, getNotifStore, 'loadNotifications')
               }
             }
           } catch (err) {

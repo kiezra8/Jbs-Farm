@@ -258,193 +258,11 @@ export const useSaccoStore = create((set, get) => ({
       if (m.name !== cleaned) {
         m.name = cleaned
         await db.saccoMembers.update(m.id, { name: cleaned })
-        pushRecordToSupabase('saccoMembers', { ...m, name: cleaned })
       }
     }
 
-    // 2. Merge duplicate members if any exist (across ALL members, including Phase 3)
-    const nameGroups = {}
-    for (const m of members) {
-      if (!m.name) continue
-      const key = getSortedWords(m.name)
-      if (!key) continue
-      if (!nameGroups[key]) nameGroups[key] = []
-      nameGroups[key].push(m)
-    }
-
-    let mergedAny = false
-    for (const [key, group] of Object.entries(nameGroups)) {
-      if (group.length > 1) {
-        mergedAny = true
-        console.log(`⚠️ Found ${group.length} duplicates for "${key}". Merging...`)
-
-        // Pick best primary: prefer member with savings > 50000, then has phone/nin, then non-Phase 3
-        group.sort((a, b) => {
-          const scoreA = ((Number(a.total) || 0) > 50000 ? 10 : 0) + (a.phone || a.nin ? 5 : 0) + (a.sheetSource !== 'PHASE 3' ? 2 : 0)
-          const scoreB = ((Number(b.total) || 0) > 50000 ? 10 : 0) + (b.phone || b.nin ? 5 : 0) + (b.sheetSource !== 'PHASE 3' ? 2 : 0)
-          return scoreB - scoreA
-        })
-
-        const primary = group[0]
-        const duplicates = group.slice(1)
-
-        let mergedCats = normalizeCategoryArray(primary.category)
-
-        for (const dup of duplicates) {
-          const dupCats = normalizeCategoryArray(dup.category)
-          mergedCats = normalizeCategoryArray([...mergedCats, ...dupCats])
-
-          if (!primary.phone && dup.phone) primary.phone = dup.phone
-          if (!primary.nin && dup.nin) primary.nin = dup.nin
-          if (!primary.photo && dup.photo) primary.photo = dup.photo
-
-          if ((Number(primary.total) || 0) <= 50000 && (Number(dup.total) || 0) > 50000) {
-            primary.total = dup.total
-            primary.jan = dup.jan || primary.jan
-            primary.feb = dup.feb || primary.feb
-            primary.mar = dup.mar || primary.mar
-            primary.apr = dup.apr || primary.apr
-            primary.may = dup.may || primary.may
-            primary.jun = dup.jun || primary.jun
-            primary.jul = dup.jul || primary.jul
-            primary.aug = dup.aug || primary.aug
-            primary.sep = dup.sep || primary.sep
-            primary.oct = dup.oct || primary.oct
-            primary.nov = dup.nov || primary.nov
-            primary.dec = dup.dec || primary.dec
-          }
-
-          // Re-point related records to primary
-          const dupShares = await db.saccoShares.where({ memberId: dup.id }).toArray()
-          for (const s of dupShares) {
-            await db.saccoShares.update(s.id, { memberId: primary.id })
-            pushRecordToSupabase('saccoShares', { ...s, memberId: primary.id })
-          }
-
-          const dupSavings = await db.saccoSavings.where({ memberId: dup.id }).toArray()
-          for (const s of dupSavings) {
-            await db.saccoSavings.update(s.id, { memberId: primary.id })
-            pushRecordToSupabase('saccoSavings', { ...s, memberId: primary.id })
-          }
-
-          const dupInvestors = await db.saccoInvestors.where({ memberId: dup.id }).toArray()
-          for (const i of dupInvestors) {
-            await db.saccoInvestors.update(i.id, { memberId: primary.id, name: primary.name })
-            pushRecordToSupabase('saccoInvestors', { ...i, memberId: primary.id, name: primary.name })
-          }
-
-          let dupTx = []
-          try {
-            dupTx = await db.saccoTransactions.where({ memberId: dup.id }).toArray()
-          } catch (_) {
-            const allTx = await db.saccoTransactions.toArray()
-            dupTx = allTx.filter(t => t.memberId === dup.id)
-          }
-          for (const t of dupTx) {
-            await db.saccoTransactions.update(t.id, { memberId: primary.id })
-            pushRecordToSupabase('saccoTransactions', { ...t, memberId: primary.id })
-          }
-
-          const dupYearly = await db.saccoYearlySavings.where({ memberId: dup.id }).toArray()
-          for (const y of dupYearly) {
-            await db.saccoYearlySavings.update(y.id, { memberId: primary.id })
-            pushRecordToSupabase('saccoYearlySavings', { ...y, memberId: primary.id })
-          }
-
-          // Delete duplicate locally and in cloud
-          await db.saccoMembers.delete(dup.id)
-          await removeRecordFromSupabase('saccoMembers', dup.id)
-        }
-
-        primary.category = mergedCats
-        await db.saccoMembers.update(primary.id, {
-          category: mergedCats,
-          phone: primary.phone || '',
-          nin: primary.nin || '',
-          photo: primary.photo || '',
-          total: primary.total || 0
-        })
-        await pushRecordToSupabase('saccoMembers', primary)
-      }
-    }
-
-    if (mergedAny) {
-      members = await db.saccoMembers.toArray()
-      shares = await db.saccoShares.toArray()
-      investors = await db.saccoInvestors.toArray()
-      savings = await db.saccoSavings.toArray()
-      yearlySavings = await db.saccoYearlySavings.toArray()
-    }
-
-    // 3. Link investors to members and ensure members are identified as investors
-    for (const inv of investors) {
-      let matchedMember = members.find(m => m.id === inv.memberId)
-      if (!matchedMember && inv.name) {
-        matchedMember = findMatchingMember(members, inv.name)
-      }
-      if (matchedMember) {
-        const invUpdates = {}
-        if (!inv.name || inv.name !== matchedMember.name) {
-          invUpdates.name = matchedMember.name
-          inv.name = matchedMember.name
-        }
-        if (inv.memberId !== matchedMember.id) {
-          invUpdates.memberId = matchedMember.id
-          inv.memberId = matchedMember.id
-        }
-        if (Object.keys(invUpdates).length > 0) {
-          await db.saccoInvestors.update(inv.id, invUpdates)
-          pushRecordToSupabase('saccoInvestors', { ...inv, ...invUpdates })
-        }
-
-        // Ensure member's category contains Investor and investorType
-        const currentCats = normalizeCategoryArray(matchedMember.category)
-        const invType = inv.investorType || inv.category || 'Money Maker'
-        const newCats = Array.from(new Set([...currentCats, 'Investor', invType]))
-        // Update if 'Investor' tag missing OR investor type tag missing (not just length check)
-        const needsUpdate = !currentCats.includes('Investor') || !currentCats.includes(invType)
-        if (needsUpdate) {
-          matchedMember.category = newCats
-          await db.saccoMembers.update(matchedMember.id, { category: newCats })
-          pushRecordToSupabase('saccoMembers', { ...matchedMember, category: newCats })
-        }
-      }
-    }
-
-    // 4. Admin fee is read directly from Excel — no enforcement override.
-
-    // 5. Migrate any existing members' monthly data to saccoYearlySavings (for 2026)
+    // 2. Map the selected year's savings and investor details onto member objects
     const selectedYear = get().selectedYear || '2026'
-    if (yearlySavings.length === 0 && members.length > 0) {
-      const nowNow = new Date().toISOString()
-      for (const m of members) {
-        const hasData = m.jan || m.feb || m.mar || m.apr || m.may || m.jun || m.jul || m.aug || m.sep || m.oct || m.nov || m.dec
-        if (hasData) {
-          await db.saccoYearlySavings.add({
-            id: crypto.randomUUID(),
-            memberId: m.id,
-            year: '2026',
-            jan: m.jan || 0,
-            feb: m.feb || 0,
-            mar: m.mar || 0,
-            apr: m.apr || 0,
-            may: m.may || 0,
-            jun: m.jun || 0,
-            jul: m.jul || 0,
-            aug: m.aug || 0,
-            sep: m.sep || 0,
-            oct: m.oct || 0,
-            nov: m.nov || 0,
-            dec: m.dec || 0,
-            total: m.total || 0,
-            createdAt: nowNow
-          })
-        }
-      }
-      yearlySavings = await db.saccoYearlySavings.toArray()
-    }
-
-    // 6. Map the selected year's savings and investor details onto member objects
     const mappedMembers = members.map(m => {
       const yearly = yearlySavings.find(y => y.memberId === m.id && String(y.year) === selectedYear)
       const parsedCategory = normalizeCategoryArray(m.category)
@@ -466,19 +284,19 @@ export const useSaccoStore = create((set, get) => ({
         investmentAmount,
         investorType: invObj?.investorType || (isInvestor ? 'Money Maker' : null),
         isInvestor,
-        jan: yearly?.jan || 0,
-        feb: yearly?.feb || 0,
-        mar: yearly?.mar || 0,
-        apr: yearly?.apr || 0,
-        may: yearly?.may || 0,
-        jun: yearly?.jun || 0,
-        jul: yearly?.jul || 0,
-        aug: yearly?.aug || 0,
-        sep: yearly?.sep || 0,
-        oct: yearly?.oct || 0,
-        nov: yearly?.nov || 0,
-        dec: yearly?.dec || 0,
-        total: yearly?.total || m.total || 0
+        jan: yearly?.jan ?? m.jan ?? 0,
+        feb: yearly?.feb ?? m.feb ?? 0,
+        mar: yearly?.mar ?? m.mar ?? 0,
+        apr: yearly?.apr ?? m.apr ?? 0,
+        may: yearly?.may ?? m.may ?? 0,
+        jun: yearly?.jun ?? m.jun ?? 0,
+        jul: yearly?.jul ?? m.jul ?? 0,
+        aug: yearly?.aug ?? m.aug ?? 0,
+        sep: yearly?.sep ?? m.sep ?? 0,
+        oct: yearly?.oct ?? m.oct ?? 0,
+        nov: yearly?.nov ?? m.nov ?? 0,
+        dec: yearly?.dec ?? m.dec ?? 0,
+        total: yearly?.total ?? m.total ?? 0
       }
     })
 

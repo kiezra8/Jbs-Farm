@@ -59,6 +59,22 @@ export default function Finance() {
   const initialForm = { date: format(new Date(), 'yyyy-MM-dd'), type: 'Expense', source: 'Bank', category: 'Feed', amount: '', description: '', reference: '' }
   const [formData, setFormData] = useState(initialForm)
   const excelInputRef = useRef(null)
+  const ledgerRef = useRef(null)
+
+  const handleSelectMonth = (mIdx) => {
+    const y = String(selectedYear)
+    const mStr = String(mIdx + 1).padStart(2, '0')
+    const target = `${y}-${mStr}`
+    if (filterMonth === target) {
+      setFilterMonth('All')
+    } else {
+      setSelectedMonthIdx(mIdx)
+      setFilterMonth(target)
+      setTimeout(() => {
+        ledgerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }, 50)
+    }
+  }
 
   useEffect(() => {
     loadTransactions()
@@ -701,8 +717,10 @@ export default function Finance() {
           <div className="glass-card p-4 border-l-4 border-l-green-500">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs text-slate-400 mb-1">Today's Revenue</p>
-                <p className="text-xl font-display font-bold text-white leading-tight">{formatUGX(dailyStats.income)}</p>
+                <p className="text-xs text-slate-400 mb-1">{filterMonth !== 'All' ? `${selectedMonthData.label} Income` : "Today's Revenue"}</p>
+                <p className="text-xl font-display font-bold text-white leading-tight">
+                  {formatUGX(filterMonth !== 'All' ? selectedMonthData.income : dailyStats.income)}
+                </p>
               </div>
               <div className="p-2 rounded-xl bg-green-500/15">
                 <TrendingUp size={16} className="text-green-400" />
@@ -712,8 +730,10 @@ export default function Finance() {
           <div className="glass-card p-4 border-l-4 border-l-emerald-400">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs text-slate-400 mb-1">Monthly Income</p>
-                <p className="text-xl font-display font-bold text-white leading-tight">{formatUGX(monthStats.income)}</p>
+                <p className="text-xs text-slate-400 mb-1">{filterMonth !== 'All' ? `${selectedMonthData.label} Milk Revenue` : 'Monthly Income'}</p>
+                <p className="text-xl font-display font-bold text-white leading-tight">
+                  {formatUGX(filterMonth !== 'All' ? selectedMonthData.milkRevenue : monthStats.income)}
+                </p>
               </div>
               <div className="p-2 rounded-xl bg-emerald-500/15">
                 <DollarSign size={16} className="text-emerald-400" />
@@ -723,8 +743,10 @@ export default function Finance() {
           <div className="glass-card p-4 border-l-4 border-l-red-500">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs text-slate-400 mb-1">Monthly Expenses</p>
-                <p className="text-xl font-display font-bold text-white leading-tight">{formatUGX(monthStats.expenses)}</p>
+                <p className="text-xs text-slate-400 mb-1">{filterMonth !== 'All' ? `${selectedMonthData.label} Expenses` : 'Monthly Expenses'}</p>
+                <p className="text-xl font-display font-bold text-white leading-tight">
+                  {formatUGX(filterMonth !== 'All' ? selectedMonthData.expenses : monthStats.expenses)}
+                </p>
               </div>
               <div className="p-2 rounded-xl bg-red-500/15">
                 <TrendingDown size={16} className="text-red-400" />
@@ -734,8 +756,12 @@ export default function Finance() {
           <div className="glass-card p-4 border-l-4 border-l-blue-500">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs text-slate-400 mb-1">Net Profit (Month)</p>
-                <p className={`text-xl font-display font-bold leading-tight ${monthStats.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>{formatUGX(monthStats.profit)}</p>
+                <p className="text-xs text-slate-400 mb-1">{filterMonth !== 'All' ? `${selectedMonthData.label} Net Profit` : 'Net Profit (Month)'}</p>
+                <p className={`text-xl font-display font-bold leading-tight ${
+                  (filterMonth !== 'All' ? selectedMonthData.profit : monthStats.profit) >= 0 ? 'text-green-400' : 'text-red-400'
+                }`}>
+                  {formatUGX(filterMonth !== 'All' ? selectedMonthData.profit : monthStats.profit)}
+                </p>
               </div>
               <div className="p-2 rounded-xl bg-blue-500/15">
                 <BarChart3 size={16} className="text-blue-400" />
@@ -820,32 +846,30 @@ export default function Finance() {
 
           {/* Month pill tabs */}
           <div className="flex items-stretch gap-1 px-4 pt-4 pb-1 overflow-x-auto scrollbar-thin">
-            {allMonthlyData.map(m => (
-              <button
-                key={m.monthIdx}
-                onClick={() => {
-                  setSelectedMonthIdx(m.monthIdx)
-                  const y = String(selectedYear)
-                  const mStr = String(m.monthIdx + 1).padStart(2, '0')
-                  setFilterMonth(`${y}-${mStr}`)
-                }}
-                className={`flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-200 min-w-[56px]
-                  ${selectedMonthIdx === m.monthIdx
-                    ? 'bg-emerald-500/25 border border-emerald-500/50 text-emerald-300'
-                    : m.hasData
-                      ? 'bg-white/05 border border-white/08 text-slate-300 hover:bg-white/10'
-                      : 'bg-transparent border border-dashed border-white/08 text-slate-600 cursor-default'}`}
-              >
-                <span className="font-semibold">{m.label}</span>
-                {m.hasData ? (
-                  <span className={`text-[10px] ${m.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                    {m.profit >= 0 ? '+' : ''}{m.profit >= 1e6 ? (m.profit / 1e6).toFixed(1) + 'M' : m.profit >= 1e3 ? (m.profit / 1e3).toFixed(0) + 'K' : m.profit}
-                  </span>
-                ) : (
-                  <span className="text-[10px] text-slate-700">—</span>
-                )}
-              </button>
-            ))}
+            {allMonthlyData.map(m => {
+              const isSelectedMonth = filterMonth === `${selectedYear}-${String(m.monthIdx + 1).padStart(2, '0')}`
+              return (
+                <button
+                  key={m.monthIdx}
+                  onClick={() => handleSelectMonth(m.monthIdx)}
+                  className={`flex-shrink-0 flex flex-col items-center gap-1 px-3 py-2 rounded-xl text-xs font-medium transition-all duration-200 min-w-[56px]
+                    ${isSelectedMonth
+                      ? 'bg-emerald-500/30 border border-emerald-400 text-white shadow-lg shadow-emerald-500/20'
+                      : m.hasData
+                        ? 'bg-white/05 border border-white/08 text-slate-300 hover:bg-white/10'
+                        : 'bg-transparent border border-dashed border-white/08 text-slate-600 cursor-default'}`}
+                >
+                  <span className="font-semibold">{m.label}</span>
+                  {m.hasData ? (
+                    <span className={`text-[10px] ${m.profit >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                      {m.profit >= 0 ? '+' : ''}{m.profit >= 1e6 ? (m.profit / 1e6).toFixed(1) + 'M' : m.profit >= 1e3 ? (m.profit / 1e3).toFixed(0) + 'K' : m.profit}
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-slate-700">—</span>
+                  )}
+                </button>
+              )
+            })}
           </div>
 
           {/* Visual bar chart + selected month detail */}
@@ -859,16 +883,11 @@ export default function Finance() {
                   const incH = m.income > 0 ? Math.max(4, (m.income / maxBarValue) * 96) : 0
                   const expH = m.expenses > 0 ? Math.max(4, (m.expenses / maxBarValue) * 96) : 0
                   const milkH = m.milkRevenue > 0 ? Math.max(4, (m.milkRevenue / maxBarValue) * 96) : 0
-                  const isSelected = m.monthIdx === selectedMonthIdx
+                  const isSelected = filterMonth === `${selectedYear}-${String(m.monthIdx + 1).padStart(2, '0')}` || (filterMonth === 'All' && m.monthIdx === selectedMonthIdx)
                   return (
                     <button
                       key={m.monthIdx}
-                      onClick={() => {
-                        setSelectedMonthIdx(m.monthIdx)
-                        const y = String(selectedYear)
-                        const mStr = String(m.monthIdx + 1).padStart(2, '0')
-                        setFilterMonth(`${y}-${mStr}`)
-                      }}
+                      onClick={() => handleSelectMonth(m.monthIdx)}
                       className="flex-1 flex flex-col items-center gap-0.5 group cursor-pointer"
                       title={`${m.fullLabel}\nIncome: ${formatUGX(m.income)}\nMilk: ${formatUGX(m.milkRevenue)} (${m.netMilkLitres.toFixed(1)}L)\nExpenses: ${formatUGX(m.expenses)}`}
                     >
@@ -1095,10 +1114,34 @@ export default function Finance() {
         </div>
 
         {/* ── Transaction Ledger ── */}
-        <div className="glass-card overflow-hidden">
+        <div ref={ledgerRef} className="glass-card overflow-hidden scroll-mt-6">
+          {filterMonth !== 'All' && (
+            <div className="flex items-center justify-between px-5 py-2.5 bg-emerald-500/15 border-b border-emerald-500/30 text-xs">
+              <div className="flex items-center gap-2">
+                <Calendar size={14} className="text-emerald-400" />
+                <span className="text-emerald-300 font-medium">
+                  Showing transactions for <strong className="text-white font-semibold">{selectedMonthData?.fullLabel} {selectedYear}</strong> ({filteredTransactions.length} records)
+                </span>
+              </div>
+              <button 
+                type="button"
+                onClick={() => setFilterMonth('All')}
+                className="px-2.5 py-1 rounded-lg text-[11px] bg-white/10 hover:bg-white/20 text-white font-medium transition-colors flex items-center gap-1 cursor-pointer"
+              >
+                <X size={12} /> Show All Months
+              </button>
+            </div>
+          )}
           <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 px-5 py-3 border-b" style={{ borderColor: 'rgba(255,255,255,0.07)' }}>
             <div>
-              <h3 className="font-display font-semibold text-white text-sm">Transaction Ledger</h3>
+              <div className="flex items-center gap-2">
+                <h3 className="font-display font-semibold text-white text-sm">Transaction Ledger</h3>
+                {filterMonth !== 'All' && (
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    {selectedMonthData?.label} {selectedYear}
+                  </span>
+                )}
+              </div>
               <span className="text-xs text-slate-500">{filteredTransactions.length} of {transactions.length} transactions</span>
             </div>
 
@@ -1119,7 +1162,7 @@ export default function Finance() {
               )}
             </div>
           </div>
-          <DataTable columns={columns} data={filteredTransactions} pageSize={15} />
+          <DataTable columns={columns} data={filteredTransactions} pageSize={50} />
         </div>
 
         {/* ── Add / Edit Modal ── */}

@@ -1,5 +1,30 @@
 import { create } from 'zustand'
 import { db } from '../db/schema'
+import { getFirestoreDb } from '../services/syncEngine'
+import { doc, setDoc, deleteDoc } from 'firebase/firestore'
+
+// Direct push helper — guarantees the record reaches Firebase immediately
+async function pushToFirebase(collectionName, record) {
+  try {
+    const firestore = getFirestoreDb()
+    if (firestore && record && record.id) {
+      await setDoc(doc(firestore, collectionName, String(record.id)), record, { merge: true })
+    }
+  } catch (e) {
+    console.warn(`Firestore direct push (${collectionName}) warning:`, e)
+  }
+}
+
+async function removeFromFirebase(collectionName, id) {
+  try {
+    const firestore = getFirestoreDb()
+    if (firestore) {
+      await deleteDoc(doc(firestore, collectionName, String(id)))
+    }
+  } catch (e) {
+    console.warn(`Firestore direct delete (${collectionName}) warning:`, e)
+  }
+}
 
 export const useFeedStore = create((set, get) => ({
   inventory: [],
@@ -46,13 +71,16 @@ export const useFeedStore = create((set, get) => ({
     await db.feedInventory.update(id, { ...data, updatedAt: new Date().toISOString() })
     const item = await db.feedInventory.get(id)
     set(s => ({ inventory: s.inventory.map(i => i.id === id ? item : i) }))
+    pushToFirebase('feedInventory', item)
   },
 
   addInventoryItem: async (data) => {
     const now = new Date().toISOString()
-    const id = await db.feedInventory.add({ ...data, updatedAt: now })
+    const id = crypto.randomUUID()
+    await db.feedInventory.add({ ...data, id, updatedAt: now })
     const item = await db.feedInventory.get(id)
     set(s => ({ inventory: [...s.inventory, item] }))
+    pushToFirebase('feedInventory', item)
     return item
   },
 
@@ -62,6 +90,7 @@ export const useFeedStore = create((set, get) => ({
     await db.feedTransactions.add({ ...data, id, createdAt: now })
     const tx = await db.feedTransactions.get(id)
     set(s => ({ transactions: [tx, ...s.transactions] }))
+    pushToFirebase('feedTransactions', tx)
     // update inventory stock
     const invItem = get().inventory.find(i => i.feedType === data.feedType)
     if (invItem) {

@@ -1,5 +1,30 @@
 import { create } from 'zustand'
 import { db } from '../db/schema'
+import { getFirestoreDb } from '../services/syncEngine'
+import { doc, setDoc, deleteDoc } from 'firebase/firestore'
+
+// Direct push helper — guarantees the record reaches Firebase immediately
+async function pushToFirebase(collectionName, record) {
+  try {
+    const firestore = getFirestoreDb()
+    if (firestore && record && record.id) {
+      await setDoc(doc(firestore, collectionName, String(record.id)), record, { merge: true })
+    }
+  } catch (e) {
+    console.warn(`Firestore direct push (${collectionName}) warning:`, e)
+  }
+}
+
+async function removeFromFirebase(collectionName, id) {
+  try {
+    const firestore = getFirestoreDb()
+    if (firestore) {
+      await deleteDoc(doc(firestore, collectionName, String(id)))
+    }
+  } catch (e) {
+    console.warn(`Firestore direct delete (${collectionName}) warning:`, e)
+  }
+}
 
 export const useHealthStore = create((set, get) => ({
   records: [],
@@ -17,6 +42,7 @@ export const useHealthStore = create((set, get) => ({
     await db.healthRecords.add({ ...data, id, createdAt: now, updatedAt: now })
     const record = await db.healthRecords.get(id)
     set(s => ({ records: [record, ...s.records] }))
+    pushToFirebase('healthRecords', record)
     return record
   },
 
@@ -24,11 +50,13 @@ export const useHealthStore = create((set, get) => ({
     await db.healthRecords.update(id, { ...data, updatedAt: new Date().toISOString() })
     const record = await db.healthRecords.get(id)
     set(s => ({ records: s.records.map(r => r.id === id ? record : r) }))
+    pushToFirebase('healthRecords', record)
   },
 
   deleteRecord: async (id) => {
     await db.healthRecords.delete(id)
     set(s => ({ records: s.records.filter(r => r.id !== id) }))
+    removeFromFirebase('healthRecords', id)
   },
 
   getByAnimal: (animalId) => get().records.filter(r => r.animalId === animalId),
