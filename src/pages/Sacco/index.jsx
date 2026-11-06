@@ -1356,6 +1356,15 @@ export default function Sacco() {
             const airtelAccumulatedHolding = airtelPrevHolding + airtelTodayIncome
             const airtelPendingRelease = Math.max(0, airtelAccumulatedHolding - airtelTodayBanked)
 
+            // Unbanked amounts for each payment module
+            const mtnUnbanked = Math.max(0, mtnTotal - mtnBanked)
+            const airtelUnbanked = airtelPendingRelease
+            const bankUnbanked = Math.max(0, bankTotal - bankBanked)
+            const cashUnbanked = Math.max(0, cashTotal - cashBanked)
+
+            // Total amount to be banked that day (separate card)
+            const totalToBeBanked = mtnUnbanked + airtelUnbanked + bankUnbanked + cashUnbanked
+
             // Cumulative pending airtel across all days
             const allPendingAirtel = transactions.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && !t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
 
@@ -1415,63 +1424,36 @@ export default function Sacco() {
                 </div>
 
                 {/* Daily Net Income & Payment Module Breakdown */}
-                <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-                  <div className="glass-card p-3.5 rounded-xl border-l-4 border-emerald-500 bg-emerald-500/10">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <div className="glass-card p-3 rounded-xl border-l-4 border-emerald-500 bg-emerald-500/10">
                     <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Net Income for Day</p>
                     <p className="text-xl font-bold text-white mt-1">{formatUGX(dayNet)}</p>
                     <p className="text-[10px] text-slate-400 mt-0.5">In: {formatUGX(dayIncome)} | Out: {formatUGX(dayExpense)}</p>
                   </div>
 
+                  <div className="glass-card p-3 rounded-xl border-l-4 border-amber-500 bg-amber-500/10">
+                    <p className="text-[10px] uppercase tracking-wider text-amber-300 font-semibold">Total to be Banked</p>
+                    <p className="text-xl font-bold text-white mt-1">{formatUGX(totalToBeBanked)}</p>
+                  </div>
+
                   <div className="glass-card p-3 rounded-xl border border-yellow-500/20 bg-yellow-500/5">
-                    <div className="flex justify-between items-center">
-                      <p className="text-[10px] uppercase tracking-wider text-yellow-400 font-semibold">MTN Mobile Money</p>
-                      <span className="text-[9px] text-slate-400">{mtnBanked >= mtnTotal && mtnTotal > 0 ? 'Banked' : 'Cash'}</span>
-                    </div>
-                    <p className="text-base font-bold text-white mt-1">{formatUGX(mtnTotal)}</p>
-                    <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                      <span>Banked: <strong className="text-emerald-400">{formatUGX(mtnBanked)}</strong></span>
-                      <span>Pending: <strong className="text-orange-400">{formatUGX(mtnTotal - mtnBanked)}</strong></span>
-                    </div>
+                    <p className="text-[10px] uppercase tracking-wider text-yellow-400 font-semibold">MTN Mobile Money</p>
+                    <p className="text-xl font-bold text-white mt-1">{formatUGX(mtnUnbanked)}</p>
                   </div>
 
                   <div className="glass-card p-3 rounded-xl border border-red-500/20 bg-red-500/5">
-                    <div className="flex justify-between items-center">
-                      <p className="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Airtel Money (Holding)</p>
-                      <span className="text-[9px] text-slate-400">{airtelPendingRelease === 0 && airtelAccumulatedHolding > 0 ? 'Banked' : 'Monday release'}</span>
-                    </div>
-                    <p className="text-base font-bold text-white mt-1">{formatUGX(airtelAccumulatedHolding)}</p>
-                    <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                      <span>Prev: <strong className="text-slate-300">{formatUGX(airtelPrevHolding)}</strong></span>
-                      <span>Today: <strong className="text-emerald-400">+{formatUGX(airtelTodayIncome)}</strong></span>
-                    </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5 flex justify-between border-t border-red-500/10 pt-1">
-                      <span>Holding Pool:</span>
-                      <strong className="text-orange-400">{formatUGX(airtelPendingRelease)}</strong>
-                    </div>
+                    <p className="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Airtel Money</p>
+                    <p className="text-xl font-bold text-white mt-1">{formatUGX(airtelUnbanked)}</p>
                   </div>
 
                   <div className="glass-card p-3 rounded-xl border border-blue-500/20 bg-blue-500/5">
-                    <div className="flex justify-between items-center">
-                      <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Direct Bank</p>
-                      <span className="text-[9px] text-slate-400">{bankBanked >= bankTotal && bankTotal > 0 ? 'Verified' : 'Wire'}</span>
-                    </div>
-                    <p className="text-base font-bold text-white mt-1">{formatUGX(bankTotal)}</p>
-                    <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                      <span>Banked: <strong className="text-emerald-400">{formatUGX(bankBanked)}</strong></span>
-                      <span>Pending: <strong className="text-orange-400">{formatUGX(bankPending)}</strong></span>
-                    </div>
+                    <p className="text-[10px] uppercase tracking-wider text-blue-400 font-semibold">Direct Bank</p>
+                    <p className="text-xl font-bold text-white mt-1">{formatUGX(bankUnbanked)}</p>
                   </div>
 
                   <div className="glass-card p-3 rounded-xl border border-purple-500/20 bg-purple-500/5">
-                    <div className="flex justify-between items-center">
-                      <p className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">Cash</p>
-                      <span className="text-[9px] text-slate-400">{cashBanked >= cashTotal && cashTotal > 0 ? 'Banked' : 'Petty'}</span>
-                    </div>
-                    <p className="text-base font-bold text-white mt-1">{formatUGX(cashTotal)}</p>
-                    <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                      <span>Banked: <strong className="text-emerald-400">{formatUGX(cashBanked)}</strong></span>
-                      <span>Hand: <strong className="text-purple-300">{formatUGX(cashTotal - cashBanked)}</strong></span>
-                    </div>
+                    <p className="text-[10px] uppercase tracking-wider text-purple-400 font-semibold">Cash</p>
+                    <p className="text-xl font-bold text-white mt-1">{formatUGX(cashUnbanked)}</p>
                   </div>
                 </div>
 
