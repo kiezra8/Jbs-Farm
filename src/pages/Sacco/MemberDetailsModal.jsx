@@ -141,7 +141,63 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
 
   const handleSaveBiodata = async (e) => {
     e.preventDefault()
+    const oldTotal = member.total || 0
+    const newTotal = Number(biodata.total) || 0
+    const oldAdmin = Number(member.admin) || 0
+    const newAdmin = Number(biodata.admin) || 0
+    const oldShares = Number(member.shares) || 0
+    const newShares = Number(biodata.shares) || 0
+
     await updateMember(member.id, biodata)
+
+    // Log transaction for monthly contribution changes
+    if (newTotal !== oldTotal) {
+      const diff = newTotal - oldTotal
+      await addTransaction({
+        memberId: member.id,
+        date: format(new Date(), 'yyyy-MM-dd'),
+        type: diff > 0 ? 'Income' : 'Expense',
+        source: 'Bank',
+        category: 'Monthly Contribution Update',
+        amount: Math.abs(diff),
+        paymentMethod: 'Manual Edit',
+        isBanked: false,
+        description: `Monthly contributions updated for ${member.name} (total: ${oldTotal.toLocaleString()} to ${newTotal.toLocaleString()})`
+      })
+    }
+
+    // Log transaction for admin fee changes
+    if (newAdmin !== oldAdmin) {
+      const diff = newAdmin - oldAdmin
+      await addTransaction({
+        memberId: member.id,
+        date: format(new Date(), 'yyyy-MM-dd'),
+        type: diff > 0 ? 'Income' : 'Expense',
+        source: 'Cash',
+        category: 'Admin Fee',
+        amount: Math.abs(diff),
+        paymentMethod: 'Manual Edit',
+        isBanked: false,
+        description: `Admin fee updated for ${member.name} (${oldAdmin.toLocaleString()} to ${newAdmin.toLocaleString()})`
+      })
+    }
+
+    // Log transaction for shares amount changes
+    if (newShares !== oldShares) {
+      const diff = newShares - oldShares
+      await addTransaction({
+        memberId: member.id,
+        date: format(new Date(), 'yyyy-MM-dd'),
+        type: diff > 0 ? 'Income' : 'Expense',
+        source: 'Cash',
+        category: 'Shares Amount Update',
+        amount: Math.abs(diff),
+        paymentMethod: 'Manual Edit',
+        isBanked: false,
+        description: `Shares amount updated for ${member.name} (${oldShares.toLocaleString()} to ${newShares.toLocaleString()})`
+      })
+    }
+
     alert('Biodata updated successfully!')
   }
 
@@ -161,7 +217,19 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
         amount: (newCount - oldCount) * 100000,
         paymentMethod: 'Cash',
         isBanked: false,
-        description: `Share purchase for ${member.name} (${oldCount} → ${newCount} shares)`
+        description: `Share purchase for ${member.name} (${oldCount} to ${newCount} shares)`
+      })
+    } else if (newCount < oldCount) {
+      await addTransaction({
+        memberId: member.id,
+        date: format(new Date(), 'yyyy-MM-dd'),
+        type: 'Expense',
+        source: 'Cash',
+        category: 'Share Reduction',
+        amount: (oldCount - newCount) * 100000,
+        paymentMethod: 'Cash',
+        isBanked: false,
+        description: `Share reduction for ${member.name} (${oldCount} to ${newCount} shares)`
       })
     }
     alert('Shares updated successfully!')
@@ -474,10 +542,25 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                       />
                       <button type="button" className="text-xs text-emerald-400 hover:text-emerald-300 font-semibold" onClick={async () => {
                         const newAmt = Number(editPaidValue) || 0
+                        const oldAmt = investorPaid || 0
                         const invId = memberInvestor?.id
                         if (invId) {
                           await updateInvestor(invId, { ...memberInvestor, investmentAmount: newAmt, memberId: member.id })
                           setInvestorPaid(newAmt)
+                          if (newAmt !== oldAmt) {
+                            const diff = newAmt - oldAmt
+                            await addTransaction({
+                              memberId: member.id,
+                              date: format(new Date(), 'yyyy-MM-dd'),
+                              type: diff > 0 ? 'Income' : 'Expense',
+                              source: 'Bank',
+                              category: 'Investment Adjustment',
+                              amount: Math.abs(diff),
+                              paymentMethod: 'Manual Edit',
+                              isBanked: false,
+                              description: `Investment paid amount adjusted for ${member.name} (${oldAmt.toLocaleString()} to ${newAmt.toLocaleString()})`
+                            })
+                          }
                         }
                         setEditingPaid(false)
                       }}>Save</button>
