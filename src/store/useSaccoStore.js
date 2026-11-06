@@ -863,6 +863,38 @@ export const useSaccoStore = create((set, get) => ({
     await get().loadSaccoData()
   },
 
+  updateTransaction: async (id, data) => {
+    const existing = await db.saccoTransactions.get(id)
+    if (!existing) return
+    const updated = { ...existing, ...data }
+    await db.saccoTransactions.update(id, data)
+    pushRecordToSupabase('saccoTransactions', updated)
+    await get().loadSaccoData()
+    return updated
+  },
+
+  toggleBankedStatus: async (id) => {
+    const existing = await db.saccoTransactions.get(id)
+    if (!existing) return
+    const newStatus = !existing.isBanked
+    await db.saccoTransactions.update(id, { isBanked: newStatus })
+    const updated = { ...existing, isBanked: newStatus }
+    pushRecordToSupabase('saccoTransactions', updated)
+    await get().loadSaccoData()
+    return updated
+  },
+
+  bankAirtelTransactions: async () => {
+    const allTxs = await db.saccoTransactions.toArray()
+    const pendingAirtel = allTxs.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && !t.isBanked)
+    for (const tx of pendingAirtel) {
+      await db.saccoTransactions.update(tx.id, { isBanked: true })
+      pushRecordToSupabase('saccoTransactions', { ...tx, isBanked: true })
+    }
+    await get().loadSaccoData()
+    return pendingAirtel.length
+  },
+
   getMemberTransactions: (memberId) => {
     return get().transactions
       .filter(t => t.memberId === memberId)

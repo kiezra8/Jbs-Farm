@@ -4,6 +4,8 @@ import { Users, Coins, PiggyBank, TrendingUp, Save, List, Plus, Edit2, AlertCirc
 import { formatUGX } from '../../utils/formatters'
 import { useSaccoStore } from '../../store/useSaccoStore'
 import { format } from 'date-fns'
+import { FileDown } from 'lucide-react'
+import { generateMemberStatementPDF } from '../../utils/memberStatementPdf'
 
 const cleanStr = (str) => {
   if (!str) return ''
@@ -330,7 +332,8 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Member Details: ${member.name}`} size="lg">
-      <div className="flex border-b border-white/10 overflow-x-auto scrollbar-none mb-4">
+      <div className="flex items-center justify-between border-b border-white/10 mb-4 pb-1 gap-2 flex-wrap">
+        <div className="flex overflow-x-auto scrollbar-none">
         <button type="button" onClick={() => setActiveTab('biodata')} className={`px-4 py-2 text-sm font-semibold border-b-2 flex items-center gap-2 ${activeTab === 'biodata' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'}`}><Users size={16}/> Biodata</button>
         <button type="button" onClick={() => setActiveTab('shares')} className={`px-4 py-2 text-sm font-semibold border-b-2 flex items-center gap-2 ${activeTab === 'shares' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'}`}><Coins size={16}/> Shares</button>
         <button type="button" onClick={() => setActiveTab('savings')} className={`px-4 py-2 text-sm font-semibold border-b-2 flex items-center gap-2 ${activeTab === 'savings' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'}`}><PiggyBank size={16}/> Savings</button>
@@ -338,6 +341,10 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
           <button type="button" onClick={() => setActiveTab('investor')} className={`px-4 py-2 text-sm font-semibold border-b-2 flex items-center gap-2 ${activeTab === 'investor' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'}`}><TrendingUp size={16}/> Investor</button>
         )}
         <button type="button" onClick={() => setActiveTab('history')} className={`px-4 py-2 text-sm font-semibold border-b-2 flex items-center gap-2 ${activeTab === 'history' ? 'border-emerald-500 text-emerald-400' : 'border-transparent text-slate-400 hover:text-white'}`}><List size={16}/> History</button>
+        </div>
+        <button type="button" onClick={() => generateMemberStatementPDF({ member, shares: memberShares, savings: memberSavings, investor: memberInvestor, transactions: memberTransactions })} className="btn-secondary text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/10 text-xs py-1.5 px-3 flex items-center gap-1.5 shrink-0 mb-1">
+          <FileDown size={14} /> Print Statement PDF
+        </button>
       </div>
 
       <div className="max-h-[60vh] overflow-y-auto pr-2">
