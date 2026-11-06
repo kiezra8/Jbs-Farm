@@ -875,31 +875,14 @@ export default function Sacco() {
           </div>
           <div>
             <h1 className="page-title text-2xl font-bold text-white">SACCO Management</h1>
-            <p className="text-slate-400 text-xs">JB's Team 100 Modern Farmers SACCO &amp; Investment Club Ledger</p>
+            
           </div>
         </div>
 
         {/* Global Import and Quick Actions */}
         <div className="flex gap-2 w-full sm:w-auto flex-wrap items-center">
-          <button 
-            onClick={() => universalExcelRef.current?.click()} 
-            className="btn-secondary text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs"
-            title="Import a multi-sheet Excel workbook to auto-merge data"
-          >
-            <Upload size={14} /> Universal Excel
-          </button>
-          <button 
-            onClick={async () => {
-              const res = await restoreCleanDatabase()
-              if (res?.success) {
-                alert('Cloud synchronization complete! All members, investors, and records are up to date across all devices.')
-              }
-            }} 
-            className="btn-secondary text-slate-300 border border-white/10 flex items-center gap-1.5 py-1.5 px-3 text-xs hover:text-white"
-            title="Refresh and sync local database with cloud records across all devices"
-          >
-            <ArrowRightLeft size={14} /> Sync Cloud
-          </button>
+          
+          
           <button 
             onClick={() => setIsClearAllOpen(true)} 
             className="btn-secondary text-rose-400 border border-rose-500/40 hover:bg-rose-500/10 flex items-center gap-1.5 py-1.5 px-3 text-xs font-medium"
@@ -1350,7 +1333,6 @@ export default function Sacco() {
 
             // Module breakdown for this specific day
             const mtnTotal = dayTxs.filter(t => t.type === 'Income' && (t.paymentMethod === 'MTN MM' || t.paymentMethod === 'MTN')).reduce((s, t) => s + (Number(t.amount) || 0), 0)
-            const airtelTotal = dayTxs.filter(t => t.type === 'Income' && (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel')).reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const bankTotal = dayTxs.filter(t => t.type === 'Income' && (t.paymentMethod === 'Bank' || t.source === 'Bank')).reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const bankBanked = dayTxs.filter(t => (t.paymentMethod === 'Bank' || t.source === 'Bank') && t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const bankPending = bankTotal - bankBanked
@@ -1358,8 +1340,21 @@ export default function Sacco() {
 
             // Banked status for day's modules
             const mtnBanked = dayTxs.filter(t => (t.paymentMethod === 'MTN MM' || t.paymentMethod === 'MTN') && t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
-            const airtelBanked = dayTxs.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const cashBanked = dayTxs.filter(t => (t.paymentMethod === 'Cash' || (!t.paymentMethod && t.source === 'Cash')) && t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
+
+            // Airtel Money cumulative holding logic:
+            // Unbanked Airtel adds up day to day, carrying over from yesterday until Monday release
+            const airtelPrevHolding = transactions
+              .filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && t.type === 'Income' && !t.isBanked && (t.date || '') < activeDate)
+              .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+            const airtelTodayIncome = dayTxs
+              .filter(t => t.type === 'Income' && (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel'))
+              .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+            const airtelTodayBanked = dayTxs
+              .filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && t.isBanked)
+              .reduce((s, t) => s + (Number(t.amount) || 0), 0)
+            const airtelAccumulatedHolding = airtelPrevHolding + airtelTodayIncome
+            const airtelPendingRelease = Math.max(0, airtelAccumulatedHolding - airtelTodayBanked)
 
             // Cumulative pending airtel across all days
             const allPendingAirtel = transactions.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && !t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
@@ -1441,13 +1436,17 @@ export default function Sacco() {
 
                   <div className="glass-card p-3 rounded-xl border border-red-500/20 bg-red-500/5">
                     <div className="flex justify-between items-center">
-                      <p className="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Airtel Money</p>
-                      <span className="text-[9px] text-slate-400">{airtelBanked >= airtelTotal && airtelTotal > 0 ? 'Banked' : 'Monday only'}</span>
+                      <p className="text-[10px] uppercase tracking-wider text-red-400 font-semibold">Airtel Money (Holding)</p>
+                      <span className="text-[9px] text-slate-400">{airtelPendingRelease === 0 && airtelAccumulatedHolding > 0 ? 'Banked' : 'Monday release'}</span>
                     </div>
-                    <p className="text-base font-bold text-white mt-1">{formatUGX(airtelTotal)}</p>
+                    <p className="text-base font-bold text-white mt-1">{formatUGX(airtelAccumulatedHolding)}</p>
                     <div className="text-[10px] text-slate-400 mt-1 flex justify-between">
-                      <span>Banked: <strong className="text-emerald-400">{formatUGX(airtelBanked)}</strong></span>
-                      <span>Pending: <strong className="text-orange-400">{formatUGX(airtelTotal - airtelBanked)}</strong></span>
+                      <span>Prev: <strong className="text-slate-300">{formatUGX(airtelPrevHolding)}</strong></span>
+                      <span>Today: <strong className="text-emerald-400">+{formatUGX(airtelTodayIncome)}</strong></span>
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5 flex justify-between border-t border-red-500/10 pt-1">
+                      <span>Holding Pool:</span>
+                      <strong className="text-orange-400">{formatUGX(airtelPendingRelease)}</strong>
                     </div>
                   </div>
 
@@ -1481,8 +1480,8 @@ export default function Sacco() {
                   <div className="glass-card p-3 rounded-xl border border-red-500/20 bg-red-500/5 flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="flex items-center gap-2.5">
                       <p className="text-xs text-slate-300">
-                        Unbanked Airtel Money: <strong className="text-red-400">{formatUGX(allPendingAirtel)}</strong>
-                        {isMonday ? ' — Authorized for Monday bank deposit' : ' — Emptied on Mondays to the bank'}
+                        Airtel Money Accumulated Holding: <strong className="text-red-400 font-bold">{formatUGX(allPendingAirtel)}</strong>
+                        {isMonday ? ' — Monday release authorized! You can now transfer funds into the bank.' : ' — Retained & accumulating daily until Monday bank release.'}
                       </p>
                     </div>
                     {isMonday && (
@@ -1490,7 +1489,7 @@ export default function Sacco() {
                         onClick={handleEmptyAirtelToBank}
                         className="btn-primary text-xs py-1.5 px-3 flex items-center gap-1.5 shrink-0 bg-red-600 hover:bg-red-700"
                       >
-                        <Check size={13} /> Empty to Bank
+                        <Check size={13} /> Release to Bank
                       </button>
                     )}
                   </div>
@@ -1544,9 +1543,9 @@ export default function Sacco() {
               memberName: members.find(m => m.id === t.memberId)?.name || t.description || '—'
             }))
 
-            if (ledgerDateFilter) {
-              filteredTx = filteredTx.filter(t => (t.date || '').startsWith(ledgerDateFilter))
-            }
+            // Strictly show history for that day only (defaults to today; tap calendar to see other days)
+            const activeLedgerDay = ledgerDateFilter || format(new Date(), 'yyyy-MM-dd')
+            filteredTx = filteredTx.filter(t => (t.date || '').startsWith(activeLedgerDay))
             if (ledgerMethodFilter !== 'All') {
               filteredTx = filteredTx.filter(t => (t.paymentMethod || 'Cash') === ledgerMethodFilter || (ledgerMethodFilter === 'MTN MM' && t.paymentMethod === 'MTN') || (ledgerMethodFilter === 'Airtel MM' && t.paymentMethod === 'Airtel'))
             }
@@ -1611,7 +1610,15 @@ export default function Sacco() {
                     </span>
                   )},
                   { key: 'actions', label: '', sortable: false, render: (_, row) => (
-                    <button onClick={() => deleteTransaction(row.id)} className="p-1 text-slate-500 hover:text-red-400" title="Delete">
+                    <button 
+                      onClick={async () => {
+                        if (window.confirm(`Reverse and delete this transaction of ${formatUGX(row.amount)}? This change will sync immediately across all devices.`)) {
+                          await deleteTransaction(row.id)
+                        }
+                      }} 
+                      className="p-1 text-slate-500 hover:text-red-400 transition-colors" 
+                      title="Reverse / Delete Transaction"
+                    >
                       <Trash2 size={13} />
                     </button>
                   )}

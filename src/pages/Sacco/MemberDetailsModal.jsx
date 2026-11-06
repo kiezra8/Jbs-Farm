@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import Modal from '../../components/ui/Modal'
-import { Users, Coins, PiggyBank, TrendingUp, Save, List, Plus, Edit2, AlertCircle } from 'lucide-react'
+import { Users, Coins, PiggyBank, TrendingUp, Save, List, Plus, Edit2, AlertCircle, Trash2, RotateCcw } from 'lucide-react'
 import { formatUGX } from '../../utils/formatters'
 import { useSaccoStore } from '../../store/useSaccoStore'
 import { format } from 'date-fns'
@@ -18,7 +18,7 @@ const cleanStr = (str) => {
 export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
   const { 
     members, shares, savings, investors, 
-    updateMember, updateShares, updateSavings, convertSavingsToShares, updateInvestor, getMemberTransactions, addTransaction
+    updateMember, updateShares, updateSavings, convertSavingsToShares, updateInvestor, getMemberTransactions, addTransaction, deleteTransaction, toggleBankedStatus
   } = useSaccoStore()
 
   const [activeTab, setActiveTab] = useState('biodata')
@@ -526,11 +526,15 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
           const targetAmt = isPaired ? (units * 8000000) / 2 : (units * 8000000)
           const remBal = Math.max(0, targetAmt - investorPaid)
           const isCleared = memberInvestor?.status === 'CLEARED' || investorPaid >= targetAmt || remBal === 0
+          const isBankedVerified = Boolean(
+            memberInvestor?.isBanked || 
+            memberInvestor?.status === 'BANKED'
+          )
 
           return (
           <div className="space-y-6">
             <div className="bg-purple-500/10 border border-purple-500/20 p-4 rounded-xl">
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 items-center">
                 <div>
                   <p className="text-xs text-purple-400 mb-1">Target Amount</p>
                   <p className="text-xl font-bold text-white">{formatUGX(targetAmt)}</p>
@@ -584,13 +588,57 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
                 </div>
                 <div>
                   <p className="text-xs text-slate-400 mb-1">Remaining Balance</p>
-                  <p className="text-xl font-bold">
-                    {isCleared ? (
-                      <span className="text-emerald-400">Nill (Cleared)</span>
+                  <p className="text-xl font-bold min-h-[28px]">
+                    {isBankedVerified || remBal <= 0 ? (
+                      <span></span>
                     ) : (
-                      <span className="text-red-400">{formatUGX(remBal)}</span>
+                      <span className="text-red-400 font-bold">{formatUGX(remBal)}</span>
                     )}
                   </p>
+                </div>
+                <div>
+                  <p className="text-xs text-slate-400 mb-1">Banking Verification</p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const newBanked = !isBankedVerified
+                      if (memberInvestor?.id) {
+                        await updateInvestor(memberInvestor.id, {
+                          ...memberInvestor,
+                          isBanked: newBanked,
+                          status: newBanked ? 'BANKED' : (remBal <= 0 ? 'CLEARED' : 'PENDING'),
+                          memberId: member.id
+                        })
+                      } else {
+                        await updateInvestor(crypto.randomUUID(), {
+                          memberId: member.id,
+                          ...investorData,
+                          programAmount: targetAmt,
+                          investmentAmount: investorPaid,
+                          isBanked: newBanked,
+                          status: newBanked ? 'BANKED' : (remBal <= 0 ? 'CLEARED' : 'PENDING')
+                        })
+                      }
+                      // Synchronize member transactions related to investment
+                      const invTxs = memberTransactions.filter(t => 
+                        (t.category || '').toLowerCase().includes('invest') || 
+                        (t.description || '').toLowerCase().includes('invest')
+                      )
+                      for (const t of invTxs) {
+                        if (Boolean(t.isBanked) !== newBanked) {
+                          await toggleBankedStatus(t.id)
+                        }
+                      }
+                    }}
+                    className={`text-xs font-semibold px-3 py-1.5 rounded-lg border w-full flex items-center justify-center gap-1.5 transition-all ${
+                      isBankedVerified
+                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 hover:bg-emerald-500/30'
+                        : 'bg-orange-500/20 text-orange-300 border-orange-500/40 hover:bg-orange-500/30'
+                    }`}
+                    title="Click to toggle banking verification"
+                  >
+                    {isBankedVerified ? 'Banked' : 'Bank'}
+                  </button>
                 </div>
               </div>
             </div>
@@ -670,17 +718,31 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
               ) : (
                 <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {memberTransactions.map(tx => (
-                    <div key={tx.id} className="p-2.5 rounded-xl border border-white/10 flex justify-between items-center bg-white/5 text-xs">
-                      <div>
+                    <div key={tx.id} className="p-2.5 rounded-xl border border-white/10 flex justify-between items-center bg-white/5 text-xs gap-2">
+                      <div className="min-w-0 flex-1">
                         <p className="text-[10px] text-slate-400 font-medium">{(() => { try { return format(new Date(tx.date), 'dd MMM yyyy') } catch { return tx.date } })()}</p>
-                        <p className="font-semibold text-white">{tx.category}</p>
-                        <p className="text-[10px] text-slate-400">{tx.description}</p>
+                        <p className="font-semibold text-white truncate">{tx.category}</p>
+                        <p className="text-[10px] text-slate-400 truncate">{tx.description}</p>
                       </div>
-                      <div className="text-right">
-                        <p className={`font-bold ${tx.type === 'Income' ? 'text-emerald-400' : 'text-red-400'}`}>
-                          {tx.type === 'Income' ? '+' : '-'}{formatUGX(tx.amount)}
-                        </p>
-                        <p className="text-[9px] text-slate-500">{tx.paymentMethod}</p>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <div className="text-right">
+                          <p className={`font-bold ${tx.type === 'Income' ? 'text-emerald-400' : 'text-red-400'}`}>
+                            {tx.type === 'Income' ? '+' : '-'}{formatUGX(tx.amount)}
+                          </p>
+                          <p className="text-[9px] text-slate-500">{tx.paymentMethod}</p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (window.confirm(`Reverse and delete this transaction of ${formatUGX(tx.amount)}? This will sync immediately across all devices.`)) {
+                              await deleteTransaction(tx.id)
+                            }
+                          }}
+                          className="p-1 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                          title="Reverse / Delete Transaction"
+                        >
+                          <Trash2 size={14} />
+                        </button>
                       </div>
                     </div>
                   ))}
@@ -701,19 +763,31 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
             ) : (
               <div className="space-y-2">
                 {memberTransactions.map(tx => (
-                  <div key={tx.id} className="p-3 rounded-xl border border-white/10 flex justify-between items-center bg-white/5 hover:bg-white/10 transition-colors">
-                    <div>
+                  <div key={tx.id} className="p-3 rounded-xl border border-white/10 flex justify-between items-center bg-white/5 hover:bg-white/10 transition-colors gap-2">
+                    <div className="min-w-0 flex-1">
                       <p className="text-xs text-slate-400 font-medium">{(() => { try { return format(new Date(tx.date), 'dd MMM yyyy') } catch { return tx.date } })()}</p>
-                      <p className="font-semibold text-white">{tx.category}</p>
-                      <p className="text-[10px] text-slate-400">{tx.description}</p>
+                      <p className="font-semibold text-white truncate">{tx.category}</p>
+                      <p className="text-[10px] text-slate-400 truncate">{tx.description}</p>
                     </div>
-                    <div className="text-right">
-                      <p className={`font-bold ${tx.type === 'Income' ? 'text-emerald-400' : 'text-red-400'}`}>
-                        {tx.type === 'Income' ? '+' : '-'}{formatUGX(tx.amount)}
-                      </p>
-                      <p className="text-[10px] text-slate-500">
-                        {tx.paymentMethod} {tx.isBanked ? <span className="text-emerald-400">(Banked)</span> : ''}
-                      </p>
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="text-right">
+                        <p className={`font-bold ${tx.type === 'Income' ? 'text-emerald-400' : 'text-red-400'}`}>
+                          {tx.type === 'Income' ? '+' : '-'}{formatUGX(tx.amount)}
+                        </p>
+                        <p className="text-[10px] text-slate-500">{tx.paymentMethod}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (window.confirm(`Reverse and delete this transaction of ${formatUGX(tx.amount)}? This will sync immediately across all devices.`)) {
+                            await deleteTransaction(tx.id)
+                          }
+                        }}
+                        className="p-1.5 rounded-lg hover:bg-red-500/20 text-slate-400 hover:text-red-400 transition-colors"
+                        title="Reverse / Delete Transaction"
+                      >
+                        <Trash2 size={15} />
+                      </button>
                     </div>
                   </div>
                 ))}

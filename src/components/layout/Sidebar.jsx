@@ -21,7 +21,6 @@ const navItems = [
   { to: '/staff', icon: Users, label: 'Staff' },
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
   { to: '/reports', icon: FileText, label: 'Reports' },
-  { to: '/notifications', icon: Bell, label: 'Notifications' },
   { to: '/settings', icon: Settings, label: 'Settings' },
 ]
 
@@ -112,11 +111,6 @@ export default function Sidebar() {
             >
               <div className="relative flex-shrink-0">
                 <Icon size={isSubItem ? 15 : 18} />
-                {to === '/notifications' && unreadCount > 0 && (
-                  <span className="absolute -top-1.5 -right-1.5 w-3.5 h-3.5 rounded-full bg-red-500 text-white text-[8px] flex items-center justify-center font-bold">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
               </div>
               {!sidebarCollapsed && <span className="truncate">{label}</span>}
             </NavLink>
@@ -125,18 +119,6 @@ export default function Sidebar() {
 
         {/* User + Collapse */}
         <div className={`p-3 border-t space-y-1 ${darkMode ? 'border-white/10' : 'border-slate-200'}`}>
-          {!sidebarCollapsed && (
-            <div className={`flex items-center gap-2.5 px-2 py-2 rounded-xl mb-1 ${darkMode ? 'bg-white/5 border border-white/5' : 'bg-slate-100 border border-slate-200'}`}>
-              <div className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 text-white"
-                style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}>
-                {user?.name?.[0] || 'A'}
-              </div>
-              <div className="min-w-0">
-                <p className={`text-xs font-semibold truncate ${darkMode ? 'text-white' : 'text-slate-900'}`}>{user?.name || 'Admin'}</p>
-                <p className={`text-[10px] capitalize ${darkMode ? 'text-slate-400' : 'text-slate-600'}`}>{user?.role || 'admin'}</p>
-              </div>
-            </div>
-          )}
           {sidebarCollapsed && (
             <button onClick={toggleSidebar} className="sidebar-link w-full justify-center mb-1">
               <ChevronRight size={18} />
