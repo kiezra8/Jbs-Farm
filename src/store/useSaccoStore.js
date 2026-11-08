@@ -749,18 +749,21 @@ export const useSaccoStore = create((set, get) => ({
 
     const now = new Date().toISOString()
     const todayStr = format(new Date(), 'yyyy-MM-dd')
+    const txDate = details.date || todayStr
+    const effectiveMemberId = currentInv.memberId || members.find(m => cleanName(m.name) === cleanName(currentInv.name))?.id || currentInv.id
 
     if (isPaired) {
       const halfAmount = addedAmount / 2
       const partnerInv = investors.find(i => i.memberId === currentInv.pairedWith)
-      const targetA = currentInv.programAmount || 4000000
+      const targetA = (currentInv.programAmount > 0 ? currentInv.programAmount : ((Number(currentInv.investmentAmount) || 0) + (Number(currentInv.balance) || 0))) || 4000000
 
       // Update current investor
       const newPaidA = (Number(currentInv.investmentAmount) || 0) + halfAmount
-      const isClearedA = newPaidA >= targetA
+      const newBalA = Math.max(0, targetA - newPaidA)
+      const isClearedA = newBalA === 0 || newPaidA >= targetA
       await db.saccoInvestors.update(currentInv.id, {
         investmentAmount: newPaidA,
-        balance: isClearedA ? 0 : Math.max(0, targetA - newPaidA),
+        balance: newBalA,
         status: isClearedA ? 'CLEARED' : 'PENDING'
       })
       const freshInvA = await db.saccoInvestors.get(currentInv.id)
@@ -769,27 +772,29 @@ export const useSaccoStore = create((set, get) => ({
       // Add transaction for current investor separately under memberId
       const txA = {
         id: crypto.randomUUID(),
-        memberId: currentInv.memberId,
-        date: todayStr,
+        memberId: effectiveMemberId,
+        date: txDate,
         type: 'Income',
-        source: details.isBanked ? 'Bank' : details.paymentMethod,
-        category: 'Paired Investment',
+        source: details.isBanked ? 'Bank' : (details.paymentMethod || 'Cash'),
+        category: details.category || 'Investment Club',
         amount: halfAmount,
-        paymentMethod: details.paymentMethod,
-        isBanked: details.isBanked,
-        description: `Paired Investment: 50% Share of ${formatUGX(addedAmount)} unit payment (Paired with ${currentInv.pairedWithName || 'Partner'})`
+        paymentMethod: details.paymentMethod || 'Cash',
+        isBanked: Boolean(details.isBanked),
+        description: details.description || `Paired Investment: 50% Share of ${formatUGX(addedAmount)} unit payment (Paired with ${currentInv.pairedWithName || 'Partner'})`
       }
       await db.saccoTransactions.add(txA)
       pushRecordToSupabase('saccoTransactions', txA)
 
       // Update partner investor
       if (partnerInv) {
-        const targetB = partnerInv.programAmount || 4000000
+        const partnerEffectiveMemberId = partnerInv.memberId || members.find(m => cleanName(m.name) === cleanName(partnerInv.name))?.id || partnerInv.id
+        const targetB = (partnerInv.programAmount > 0 ? partnerInv.programAmount : ((Number(partnerInv.investmentAmount) || 0) + (Number(partnerInv.balance) || 0))) || 4000000
         const newPaidB = (Number(partnerInv.investmentAmount) || 0) + halfAmount
-        const isClearedB = newPaidB >= targetB
+        const newBalB = Math.max(0, targetB - newPaidB)
+        const isClearedB = newBalB === 0 || newPaidB >= targetB
         await db.saccoInvestors.update(partnerInv.id, {
           investmentAmount: newPaidB,
-          balance: isClearedB ? 0 : Math.max(0, targetB - newPaidB),
+          balance: newBalB,
           status: isClearedB ? 'CLEARED' : 'PENDING'
         })
         const freshInvB = await db.saccoInvestors.get(partnerInv.id)
@@ -798,26 +803,27 @@ export const useSaccoStore = create((set, get) => ({
         // Add transaction for partner investor separately under partner's memberId
         const txB = {
           id: crypto.randomUUID(),
-          memberId: partnerInv.memberId,
-          date: todayStr,
+          memberId: partnerEffectiveMemberId,
+          date: txDate,
           type: 'Income',
-          source: details.isBanked ? 'Bank' : details.paymentMethod,
-          category: 'Paired Investment',
+          source: details.isBanked ? 'Bank' : (details.paymentMethod || 'Cash'),
+          category: details.category || 'Investment Club',
           amount: halfAmount,
-          paymentMethod: details.paymentMethod,
-          isBanked: details.isBanked,
+          paymentMethod: details.paymentMethod || 'Cash',
+          isBanked: Boolean(details.isBanked),
           description: `Paired Investment: 50% Share of ${formatUGX(addedAmount)} unit payment (Paid by ${currentInv.name || 'Partner'})`
         }
         await db.saccoTransactions.add(txB)
         pushRecordToSupabase('saccoTransactions', txB)
       }
     } else {
-      const target = currentInv.programAmount || 8000000
+      const target = (currentInv.programAmount > 0 ? currentInv.programAmount : ((Number(currentInv.investmentAmount) || 0) + (Number(currentInv.balance) || 0))) || 8000000
       const newPaid = (Number(currentInv.investmentAmount) || 0) + addedAmount
-      const isCleared = newPaid >= target
+      const newBal = Math.max(0, target - newPaid)
+      const isCleared = newBal === 0 || newPaid >= target
       await db.saccoInvestors.update(currentInv.id, {
         investmentAmount: newPaid,
-        balance: isCleared ? 0 : Math.max(0, target - newPaid),
+        balance: newBal,
         status: isCleared ? 'CLEARED' : 'PENDING'
       })
       const freshInv = await db.saccoInvestors.get(currentInv.id)
@@ -825,15 +831,15 @@ export const useSaccoStore = create((set, get) => ({
 
       const tx = {
         id: crypto.randomUUID(),
-        memberId: currentInv.memberId,
-        date: todayStr,
+        memberId: effectiveMemberId,
+        date: txDate,
         type: 'Income',
-        source: details.isBanked ? 'Bank' : details.paymentMethod,
-        category: 'Investment Deposit',
+        source: details.isBanked ? 'Bank' : (details.paymentMethod || 'Cash'),
+        category: details.category || 'Investment Club',
         amount: addedAmount,
-        paymentMethod: details.paymentMethod,
-        isBanked: details.isBanked,
-        description: `Investment payment for ${currentInv.name}`
+        paymentMethod: details.paymentMethod || 'Cash',
+        isBanked: Boolean(details.isBanked),
+        description: details.description || `Investment Club payment from ${currentInv.name}`
       }
       await db.saccoTransactions.add(tx)
       pushRecordToSupabase('saccoTransactions', tx)
