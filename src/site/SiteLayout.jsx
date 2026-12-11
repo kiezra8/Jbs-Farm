@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Home, ShoppingBasket, MessageCircle, LogIn, UserRound, Menu, X } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { findAccountByCode, countUnreadForMember, subscribeChat } from './memberApi'
-import { SACCO_NAME, SACCO_BRANCH, PRODUCTS } from './siteContent'
+import { SACCO_NAME, PRODUCTS } from './siteContent'
 import './site.css'
 
 export default function SiteLayout() {
@@ -66,7 +66,7 @@ export default function SiteLayout() {
             <img src="/site/jbs-emblem.png" alt="JB's Team 100 Modern Farmers SACCO logo" width="42" height="42" />
             <div>
               <div className="s-brand-name">{SACCO_NAME}</div>
-              <div className="s-brand-sub">Modern Farmers SACCO · {SACCO_BRANCH}</div>
+              <div className="s-brand-sub">Modern Farmers SACCO</div>
             </div>
           </Link>
           <nav className="s-toplinks" aria-label="Site">
@@ -93,7 +93,7 @@ export default function SiteLayout() {
             <img src="/site/jbs-emblem.png" alt="" width="36" height="36" />
             <div>
               <div className="s-brand-name" style={{ fontSize: 15 }}>{SACCO_NAME}</div>
-              <div className="s-brand-sub">Modern Farmers SACCO · {SACCO_BRANCH}</div>
+              <div className="s-brand-sub">Modern Farmers SACCO</div>
             </div>
           </div>
           <nav className="s-footer-links" aria-label="Footer">

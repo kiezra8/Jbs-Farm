@@ -52,7 +52,7 @@ export function About() {
   return (
     <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
       <PageHead kicker="Who we are" title="About JB's Team 100 Modern Farmers SACCO">{ABOUT.intro}</PageHead>
-      <img src="/site/jbs-team-100.jpg" alt="JB's Team 100 Modern Farmers SACCO, Kampala Branch logo" className="s-card"
+      <img src="/site/jbs-team-100.jpg" alt="JB's Team 100 Modern Farmers SACCO logo" className="s-card"
         style={{ width: '100%', maxWidth: 560, marginTop: 20, padding: 12, display: 'block' }} />
       <h2 className="s-h2" style={{ marginTop: 28 }}>What we do</h2>
       <div className="grid gap-3 md:grid-cols-2" style={{ marginTop: 12 }}>
@@ -195,7 +195,7 @@ export function Contact() {
   useTop()
   const { member } = useMemberSession()
   const rows = [
-    CONTACT.location && { icon: MapPin, label: 'Location', value: `Kampala Branch — ${CONTACT.location}` },
+    CONTACT.location && { icon: MapPin, label: 'Location', value: CONTACT.location },
     CONTACT.phone && { icon: Phone, label: 'Phone', value: CONTACT.phone, href: `tel:${CONTACT.phone.replace(/\s/g, '')}` },
     CONTACT.whatsapp && { icon: MessageCircle, label: 'WhatsApp', value: `+${CONTACT.whatsapp}`, href: `https://wa.me/${CONTACT.whatsapp}` },
     CONTACT.email && { icon: Mail, label: 'Email', value: CONTACT.email, href: `mailto:${CONTACT.email}` },

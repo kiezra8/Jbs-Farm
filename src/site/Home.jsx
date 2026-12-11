@@ -186,7 +186,7 @@ export default function Home() {
   const { member } = useMemberSession()
   return (
     <div className="s-wrap" style={{ paddingTop: 16, paddingBottom: 24 }}>
-      <h1 className="sr-only">JB's Team 100 Modern Farmers SACCO — Kampala Branch</h1>
+      <h1 className="sr-only">JB's Team 100 Modern Farmers SACCO</h1>
       <Carousel slides={CAROUSEL_SLIDES} />
 
       <div className="s-section">

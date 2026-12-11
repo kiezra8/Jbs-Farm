@@ -3,37 +3,36 @@
 
 export const SACCO_NAME = "JB's Team 100"
 export const SACCO_FULL_NAME = "JB's Team 100 Modern Farmers SACCO"
-export const SACCO_BRANCH = 'Kampala Branch'
 
 export const CAROUSEL_SLIDES = [
   {
     src: '/site/jbs-team-100.jpg',
     logo: true,
     title: "JB's Team 100 Modern Farmers SACCO",
-    text: 'Kampala Branch — farmers saving, investing and growing together.',
+    text: 'Farmers saving, investing and growing together.',
   },
   {
-    src: 'https://i.pinimg.com/1200x/7a/78/0a/7a780a124fb51d8d8ffac7fb5876c252.jpg',
+    src: '/site/slide-1.jpg',
     title: 'Modern farming, shared prosperity',
     text: 'Members pool their savings to invest in mechanised, high-yield agriculture.',
   },
   {
-    src: 'https://i.pinimg.com/1200x/9d/ee/19/9dee19e3c745d6a8fbc93fe39de38acb.jpg',
+    src: '/site/slide-2.jpg',
     title: 'Pasture and feeds we grow ourselves',
     text: 'Our fields produce quality fodder that keeps the herd healthy all year round.',
   },
   {
-    src: 'https://i.pinimg.com/736x/92/ae/4b/92ae4b494da53a0e4e30367d4981caa6.jpg',
+    src: '/site/slide-3.jpg',
     title: 'Healthy herds, steady returns',
     text: 'Through the investment club, members own dairy cows that are cared for on the farm.',
   },
   {
-    src: 'https://i.pinimg.com/1200x/eb/3b/8e/eb3b8e3fb3cb4a83fd82cda4d5457e0f.jpg',
+    src: '/site/slide-4.jpg',
     title: 'Clean, modern milk production',
     text: 'Hygienic milking and handling from the cow to the collection point.',
   },
   {
-    src: 'https://i.pinimg.com/1200x/96/69/89/966989c495b5a1953b71c80d98a94a0c.jpg',
+    src: '/site/slide-5.jpg',
     title: 'From our farm to your table',
     text: 'Fresh milk and creamy yoghurt made from our own dairy.',
   },
@@ -45,7 +44,7 @@ export const PRODUCTS = [
     name: 'Milk',
     short: 'Fresh from the farm daily',
     description: 'Fresh, clean milk collected every morning and evening from our healthy dairy herd.',
-    image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?w=1000&q=70',
+    image: '/site/product-milk.jpg',
     details: [
       'Our milk comes straight from the SACCO dairy herd, milked every morning and evening and handled hygienically from the cow to the collection point.',
       'The cows are well fed on pasture and fodder grown on the farm, and their health is checked regularly so the milk you get is fresh and wholesome.',
@@ -57,7 +56,7 @@ export const PRODUCTS = [
     name: 'Yoghurt',
     short: 'Creamy and naturally made',
     description: 'Thick, creamy yoghurt made from our own farm milk — plain and flavoured.',
-    image: 'https://images.unsplash.com/photo-1571212515416-fef01fc43637?w=1000&q=70',
+    image: '/site/product-yoghurt.jpg',
     details: [
       'Our yoghurt is made from the same fresh farm milk, cultured to a thick and creamy texture.',
       'It is available plain and flavoured, and is a healthy snack for children and adults alike.',
@@ -69,7 +68,7 @@ export const PRODUCTS = [
     name: 'Manure',
     short: 'Organic soil booster',
     description: 'Well-composted cow manure that enriches gardens and boosts crop yields naturally.',
-    image: 'https://images.unsplash.com/photo-1416879595882-3373a0480b5b?w=1000&q=70',
+    image: '/site/product-manure.jpg',
     details: [
       'Cow manure from the farm is composted to make a rich organic fertiliser that improves soil structure and holds moisture.',
       'It is a natural way to feed your soil and get better harvests in gardens, nurseries and farms.',
@@ -81,7 +80,7 @@ export const PRODUCTS = [
     name: 'Feeds',
     short: 'Hay, silage and fodder',
     description: 'Quality hay, silage and fodder grown on our pastures for dairy and beef animals.',
-    image: 'https://images.unsplash.com/photo-1594771804886-a933bb2d609b?w=1000&q=70',
+    image: '/site/product-feeds.jpg',
     details: [
       'We grow and harvest pasture on the farm and preserve it as hay and silage so animals are well fed in every season.',
       'Good feed is the base of healthy, productive animals — the same feed we use for our own herd is available to other farmers.',

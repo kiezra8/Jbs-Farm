@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
-import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react'
+import { useSearchParams, useNavigate } from 'react-router-dom'
+import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn } from 'lucide-react'
+import { useAuthStore } from '../store/useAuthStore'
 import { useMemberSession } from './useMemberSession'
 import { submitApplication, loginWithCode, checkApplicationStatus } from './memberApi'
 import { compressImage } from './imageUtils'
@@ -170,6 +171,81 @@ function StatusCheck({ onBack }) {
   )
 }
 
+function SignInPage({ onSignUp, onStatus, notice }) {
+  const navigate = useNavigate()
+  const signIn = useAuthStore(s => s.signIn)
+  const { login, clearNotice } = useMemberSession()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [showCode, setShowCode] = useState(false)
+  const [code, setCode] = useState('')
+  const [codeError, setCodeError] = useState('')
+  const [codeBusy, setCodeBusy] = useState(false)
+
+  const submit = async (e) => {
+    e.preventDefault()
+    setBusy(true); setError('')
+    try {
+      await signIn(email, password)
+      navigate('/dashboard')
+    } catch (x) {
+      setError(/confirm your email/i.test(x.message) ? x.message : 'Wrong email or password.')
+    } finally { setBusy(false) }
+  }
+
+  const submitCode = async (e) => {
+    e.preventDefault()
+    setCodeBusy(true); setCodeError(''); clearNotice()
+    try { login(await loginWithCode(code)) } catch (x) { setCodeError(x.message) } finally { setCodeBusy(false) }
+  }
+
+  return (
+    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+      <h1 className="s-h2">Sign in</h1>
+      <form onSubmit={submit} className="s-card" style={{ padding: 18, marginTop: 14 }}>
+        <span className="s-label">Email</span>
+        <input type="email" className="s-input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
+        <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Password</span>
+        <input type="password" className="s-input" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
+        {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
+        <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
+          {busy ? <Loader2 size={18} className="s-spin" /> : <LogIn size={18} />} Sign in
+        </button>
+      </form>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 14px' }}>
+        <span style={{ flex: 1, height: 1, background: 'var(--s-line, #e5e7eb)' }} />
+        <span className="s-muted" style={{ fontSize: 13 }}>or</span>
+        <span style={{ flex: 1, height: 1, background: 'var(--s-line, #e5e7eb)' }} />
+      </div>
+
+      <div className="grid gap-3">
+        <button type="button" className="s-btn s-btn-ghost" style={{ width: '100%', padding: 14 }} onClick={onSignUp}>
+          <UserPlus size={18} /> Sign up
+        </button>
+        <button type="button" className="s-btn s-btn-ghost" style={{ width: '100%', padding: 14 }} onClick={() => setShowCode(v => !v)} aria-expanded={showCode}>
+          <KeyRound size={18} /> Already a member
+        </button>
+      </div>
+
+      {showCode && (
+        <form onSubmit={submitCode} className="s-card" style={{ padding: 18, marginTop: 12 }}>
+          <span className="s-label">Member code</span>
+          <input className="s-input s-code-input" value={code} onChange={e => setCode(e.target.value)} placeholder="JBS-XXXXXX" autoFocus autoComplete="one-time-code" />
+          {(codeError || notice) && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{codeError || notice}</div>}
+          <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14 }} disabled={codeBusy || code.trim().length < 6}>
+            {codeBusy ? <Loader2 size={18} className="s-spin" /> : <KeyRound size={18} />} Log in
+          </button>
+        </form>
+      )}
+
+      <button className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 18, display: 'block', marginInline: 'auto' }} onClick={onStatus}>Check my application status</button>
+    </div>
+  )
+}
+
 export default function Account() {
   const { member, notice } = useMemberSession()
   const [params, setParams] = useSearchParams()
@@ -197,29 +273,7 @@ export default function Account() {
       ) : view === 'status' ? (
         <StatusCheck onBack={() => go('choose')} />
       ) : (
-        <div style={{ maxWidth: 520, margin: '0 auto' }}>
-          <div className="s-card" style={{ padding: 18 }}>
-            <div className="s-kicker">Welcome</div>
-            <h1 className="s-h2" style={{ marginTop: 4 }}>Farmers saving, investing and growing together</h1>
-            <p className="s-muted" style={{ fontSize: 14.5, marginTop: 6, lineHeight: 1.55 }}>
-              JB's Team 100 Modern Farmers SACCO helps members save every month, own shares, and invest in dairy
-              farming through our investment club — while the farm supplies fresh milk, yoghurt, manure and feeds.
-            </p>
-          </div>
-          <p className="s-muted" style={{ fontSize: 14.5, marginTop: 18 }}>Join the SACCO or log in to see your savings and shares.</p>
-          {notice && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{notice}</div>}
-          <div className="grid gap-3" style={{ marginTop: 18 }}>
-            <button className="s-card text-left" style={{ padding: 18, display: 'flex', gap: 14, alignItems: 'center', cursor: 'pointer' }} onClick={() => go('signup')}>
-              <span style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><UserPlus size={22} className="s-green" /></span>
-              <span><span className="s-ink" style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Sign up</span><span className="s-muted" style={{ fontSize: 13.5 }}>New here? Apply to become a member.</span></span>
-            </button>
-            <button className="s-card text-left" style={{ padding: 18, display: 'flex', gap: 14, alignItems: 'center', cursor: 'pointer' }} onClick={() => go('code')}>
-              <span style={{ width: 48, height: 48, borderRadius: 14, background: 'var(--s-brown-100)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><KeyRound size={22} className="s-brown" /></span>
-              <span><span className="s-ink" style={{ display: 'block', fontWeight: 700, fontSize: 16 }}>Already a member</span><span className="s-muted" style={{ fontSize: 13.5 }}>Log in with the code the admin gave you.</span></span>
-            </button>
-          </div>
-          <button className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 16 }} onClick={() => go('status')}>Check my application status</button>
-        </div>
+        <SignInPage onSignUp={() => go('signup')} onStatus={() => go('status')} notice={notice} />
       )}
     </div>
   )

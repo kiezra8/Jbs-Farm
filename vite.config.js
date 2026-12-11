@@ -12,7 +12,7 @@ export default defineConfig({
       manifest: {
         name: "JB's Team 100 Modern Farmers SACCO",
         short_name: "JB's Team 100",
-        description: "JB's Team 100 Modern Farmers SACCO, Kampala Branch",
+        description: "JB's Team 100 Modern Farmers SACCO",
         theme_color: '#0b5e35',
         background_color: '#ffffff',
         start_url: '/',

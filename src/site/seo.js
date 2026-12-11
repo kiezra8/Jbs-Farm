@@ -21,8 +21,8 @@ const product = (p) => ({
 export const SEO_PAGES = [
   {
     path: '/',
-    title: `${SITE_NAME} | Kampala Branch`,
-    description: "JB's Team 100 Modern Farmers SACCO, Kampala Branch: farmers saving, owning shares and investing in dairy farming together. Fresh milk, yoghurt, manure and animal feeds from our farm.",
+    title: SITE_NAME,
+    description: "JB's Team 100 Modern Farmers SACCO: farmers saving, owning shares and investing in dairy farming together. Fresh milk, yoghurt, manure and animal feeds from our farm.",
     h1: SITE_NAME,
     intro: ABOUT.intro,
     priority: '1.0',
@@ -65,7 +65,7 @@ export const SEO_PAGES = [
     title: `Contact us | ${SITE_NAME}`,
     description: `Get in touch with JB's Team 100 Modern Farmers SACCO, ${CONTACT.location}. Ask about membership or order farm products.`,
     h1: 'Contact us',
-    intro: `JB's Team 100 Modern Farmers SACCO, Kampala Branch — ${CONTACT.location}.`,
+    intro: `JB's Team 100 Modern Farmers SACCO, ${CONTACT.location}.`,
     priority: '0.6',
   },
 ]

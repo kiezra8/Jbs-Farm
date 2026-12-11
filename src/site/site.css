@@ -232,3 +232,6 @@
 .jbs-site .s-leader { padding: 20px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; }
 .jbs-site .s-leader-photo { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 4px solid var(--s-green-100); box-shadow: 0 6px 18px rgba(23, 36, 28, 0.12); }
 .jbs-site .s-leader-initials { display: flex; align-items: center; justify-content: center; background: var(--s-green-700); color: #fff !important; font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 34px; }
+
+/* Images that fail to load are hidden; the card's background shows instead of a broken icon. */
+img.img-broken { visibility: hidden; }
