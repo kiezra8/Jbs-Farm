@@ -1,0 +1,213 @@
+/* ──────────────────────────────────────────────────────────────
+   Public website + member portal styles.
+   Everything is scoped under .jbs-site with its own class names so the
+   admin system's light/dark overrides in index.css never affect it.
+   Colours come from the JB's Team 100 logo.
+   ────────────────────────────────────────────────────────────── */
+.jbs-site {
+  --s-green-900: #073d22;
+  --s-green-700: #0b5e35;
+  --s-green-600: #13703f;
+  --s-green-100: #e3f1e6;
+  --s-leaf: #5fb83a;
+  --s-brown: #8a3b12;
+  --s-brown-100: #f6e9df;
+  --s-cream: #ffffff;
+  --s-paper: #ffffff;
+  --s-ink: #17241c;
+  --s-muted: #5d6b62;
+  --s-line: #e5e8e3;
+  --s-red: #b42318;
+  --s-red-100: #fde8e6;
+  --s-amber: #a15c07;
+  --s-amber-100: #fdf1dc;
+
+  min-height: 100vh;
+  background: var(--s-cream) !important;
+  color: var(--s-ink) !important;
+  font-family: 'Inter', system-ui, sans-serif;
+  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  -webkit-font-smoothing: antialiased;
+}
+.jbs-site * { box-sizing: border-box; }
+.jbs-site .s-display { font-family: 'Outfit', 'Inter', sans-serif; }
+.jbs-site .s-wrap { max-width: 1080px; margin: 0 auto; padding: 0 16px; }
+
+/* Text colours (with !important so admin theme overrides cannot win) */
+.jbs-site .s-ink   { color: var(--s-ink) !important; }
+.jbs-site .s-muted { color: var(--s-muted) !important; }
+.jbs-site .s-green { color: var(--s-green-700) !important; }
+.jbs-site .s-brown { color: var(--s-brown) !important; }
+.jbs-site .s-white { color: #ffffff !important; }
+.jbs-site .s-red   { color: var(--s-red) !important; }
+.jbs-site h1, .jbs-site h2, .jbs-site h3, .jbs-site h4 { color: var(--s-ink) !important; margin: 0; }
+
+/* ─── Top bar ─── */
+.jbs-site .s-topbar {
+  position: sticky; top: 0; z-index: 30;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--s-line);
+}
+.jbs-site .s-topbar-inner { display: flex; align-items: center; gap: 10px; height: 60px; }
+.jbs-site .s-topbar img { width: 42px; height: 42px; object-fit: contain; }
+.jbs-site .s-brand-name { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 17px; line-height: 1.1; color: var(--s-brown) !important; }
+.jbs-site .s-brand-sub  { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--s-green-700) !important; }
+
+/* ─── Bottom navigation ─── */
+.jbs-site .s-bottomnav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+  background: var(--s-paper);
+  border-top: 1px solid var(--s-line);
+  padding-bottom: env(safe-area-inset-bottom);
+  box-shadow: 0 -6px 24px rgba(23, 36, 28, 0.06);
+}
+.jbs-site .s-bottomnav-inner { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 620px; margin: 0 auto; }
+.jbs-site .s-navitem {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  height: 64px; font-size: 11.5px; font-weight: 600; text-decoration: none;
+  color: var(--s-muted) !important;
+}
+.jbs-site .s-navitem.active { color: var(--s-green-700) !important; }
+.jbs-site .s-navitem.active::before {
+  content: ''; position: absolute; top: 0; width: 36px; height: 3px; border-radius: 0 0 3px 3px; background: var(--s-green-700);
+}
+.jbs-site .s-navbadge {
+  position: absolute; top: 8px; left: calc(50% + 6px);
+  min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+  background: var(--s-brown); color: #fff !important; font-size: 10px; line-height: 17px; text-align: center;
+}
+
+/* ─── Carousel ─── */
+.jbs-site .s-carousel { position: relative; overflow: hidden; border-radius: 20px; background: #fff; aspect-ratio: 4 / 3; box-shadow: 0 10px 30px rgba(23, 36, 28, 0.12); touch-action: pan-y; }
+@media (min-width: 768px) { .jbs-site .s-carousel { aspect-ratio: 21 / 9; } }
+.jbs-site .s-slide { position: absolute; inset: 0; transition: opacity .7s ease; }
+.jbs-site .s-slide img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.jbs-site .s-slide.logo { background: #fff; }
+.jbs-site .s-slide.logo img { object-fit: contain; padding: 3% 4% 9%; }
+.jbs-site .s-slide-shade { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 35%, rgba(4, 30, 17, 0.82) 100%); }
+.jbs-site .s-slide-caption { position: absolute; left: 0; right: 0; bottom: 0; padding: 20px 20px 40px; }
+.jbs-site .s-slide-title { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: clamp(20px, 3.4vw, 34px); line-height: 1.15; color: #fff !important; }
+.jbs-site .s-slide-text  { margin-top: 6px; font-size: clamp(13px, 1.6vw, 16px); max-width: 640px; color: rgba(255,255,255,0.9) !important; }
+.jbs-site .s-dots { position: absolute; bottom: 14px; left: 0; right: 0; display: flex; justify-content: center; gap: 7px; }
+.jbs-site .s-dot { width: 8px; height: 8px; border-radius: 99px; border: 0; padding: 0; background: rgba(255,255,255,0.55); cursor: pointer; transition: width .3s; }
+.jbs-site .s-dot.active { width: 22px; background: #fff; }
+.jbs-site .s-carousel.on-logo .s-dot { background: rgba(11, 94, 53, 0.3); }
+.jbs-site .s-carousel.on-logo .s-dot.active { background: var(--s-green-700); }
+.jbs-site .s-arrow {
+  position: absolute; top: 50%; transform: translateY(-50%);
+  width: 38px; height: 38px; border-radius: 50%; border: 0; cursor: pointer;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(255,255,255,0.85); color: var(--s-green-900) !important;
+}
+@media (min-width: 768px) { .jbs-site .s-arrow { display: flex; } }
+
+/* ─── Sections ─── */
+.jbs-site .s-section { margin-top: 28px; }
+.jbs-site .s-section-head { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.jbs-site .s-h2 { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 22px; color: var(--s-ink) !important; }
+.jbs-site .s-kicker { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--s-brown) !important; }
+.jbs-site .s-link { font-size: 13px; font-weight: 600; color: var(--s-green-700) !important; text-decoration: none; }
+
+/* Products: 2 × 2, words outside the cards */
+.jbs-site .s-products { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+@media (min-width: 768px) { .jbs-site .s-products { gap: 26px 22px; } }
+.jbs-site .s-product-card { display: block; border-radius: 18px; overflow: hidden; aspect-ratio: 1 / 1; background: var(--s-green-100); box-shadow: 0 6px 18px rgba(23, 36, 28, 0.10); }
+@media (min-width: 768px) { .jbs-site .s-product-card { aspect-ratio: 16 / 10; } }
+.jbs-site .s-product-card img { width: 100%; height: 100%; object-fit: cover; transition: transform .5s; }
+.jbs-site .s-product:hover .s-product-card img { transform: scale(1.05); }
+.jbs-site .s-product-name { margin-top: 9px; font-family: 'Outfit', sans-serif; font-weight: 700; font-size: 17px; color: var(--s-ink) !important; }
+.jbs-site .s-product-text { font-size: 13px; color: var(--s-muted) !important; }
+
+/* Tabs on one line */
+.jbs-site .s-tabs { display: flex; gap: 6px; padding: 5px; border-radius: 14px; background: #f1f3f0; overflow-x: auto; }
+.jbs-site .s-tab {
+  flex: 1; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 12px; border-radius: 10px; border: 0; cursor: pointer; background: transparent;
+  font-size: 13.5px; font-weight: 600; color: var(--s-muted) !important;
+}
+.jbs-site .s-tab.active { background: var(--s-paper); color: var(--s-green-700) !important; box-shadow: 0 2px 8px rgba(23, 36, 28, 0.08); }
+
+/* Cards, buttons, inputs */
+.jbs-site .s-card { background: var(--s-paper); border: 1px solid var(--s-line); border-radius: 18px; box-shadow: 0 2px 10px rgba(23, 36, 28, 0.04); }
+.jbs-site .s-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 11px 18px; border-radius: 12px; border: 1px solid transparent; cursor: pointer;
+  font-size: 14px; font-weight: 700; text-decoration: none; transition: filter .2s, background .2s;
+}
+.jbs-site .s-btn:disabled { opacity: .55; cursor: not-allowed; }
+.jbs-site .s-btn-primary { background: var(--s-green-700); color: #fff !important; }
+.jbs-site .s-btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
+.jbs-site .s-btn-brown { background: var(--s-brown); color: #fff !important; }
+.jbs-site .s-btn-ghost { background: var(--s-paper); border-color: var(--s-line); color: var(--s-ink) !important; }
+.jbs-site .s-btn-ghost:hover { background: #f4f6f3; }
+.jbs-site .s-btn-danger { background: var(--s-red-100); color: var(--s-red) !important; }
+.jbs-site .s-label { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 5px; color: var(--s-ink) !important; }
+.jbs-site .s-input {
+  width: 100%; padding: 11px 13px; border-radius: 11px; border: 1px solid #d9d2c2; outline: none;
+  background: #fff !important; color: var(--s-ink) !important; font-size: 15px;
+}
+.jbs-site .s-input:focus { border-color: var(--s-green-600); box-shadow: 0 0 0 3px rgba(19, 112, 63, 0.15); }
+.jbs-site .s-input::placeholder { color: #9aa59d; }
+.jbs-site .s-code-input { text-transform: uppercase; letter-spacing: .18em; font-family: ui-monospace, monospace; font-size: 20px; text-align: center; }
+
+.jbs-site .s-alert { padding: 11px 14px; border-radius: 12px; font-size: 13.5px; }
+.jbs-site .s-alert-error { background: var(--s-red-100); color: var(--s-red) !important; }
+.jbs-site .s-alert-ok    { background: var(--s-green-100); color: var(--s-green-900) !important; }
+.jbs-site .s-alert-warn  { background: var(--s-amber-100); color: var(--s-amber) !important; }
+
+.jbs-site .s-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; font-size: 11.5px; font-weight: 700; }
+.jbs-site .s-pill-green { background: var(--s-green-100); color: var(--s-green-900) !important; }
+.jbs-site .s-pill-brown { background: var(--s-brown-100); color: var(--s-brown) !important; }
+.jbs-site .s-pill-amber { background: var(--s-amber-100); color: var(--s-amber) !important; }
+.jbs-site .s-pill-red   { background: var(--s-red-100); color: var(--s-red) !important; }
+
+/* Photo picker */
+.jbs-site .s-photo {
+  width: 104px; height: 104px; border-radius: 18px; border: 2px dashed #cfc6b3; background: #fafbf9;
+  display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; flex-shrink: 0;
+}
+.jbs-site .s-photo img { width: 100%; height: 100%; object-fit: cover; }
+
+/* Member portal */
+.jbs-site .s-hero {
+  border-radius: 20px; padding: 20px; color: #fff !important;
+  background: radial-gradient(120% 140% at 100% 0%, #1f8a4c 0%, var(--s-green-700) 45%, var(--s-green-900) 100%);
+}
+.jbs-site .s-hero * { color: inherit; }
+.jbs-site .s-hero .s-hero-muted { color: rgba(255,255,255,0.78) !important; }
+.jbs-site .s-avatar { width: 58px; height: 58px; border-radius: 16px; object-fit: cover; background: rgba(255,255,255,0.18); border: 2px solid rgba(255,255,255,0.35); }
+.jbs-site .s-stat { padding: 14px; border-radius: 16px; background: var(--s-paper); border: 1px solid var(--s-line); }
+.jbs-site .s-stat-label { font-size: 12px; font-weight: 600; color: var(--s-muted) !important; }
+.jbs-site .s-stat-value { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 21px; margin-top: 2px; color: var(--s-ink) !important; }
+.jbs-site .s-bar-track { height: 9px; border-radius: 99px; background: #edf0ec; overflow: hidden; }
+.jbs-site .s-bar-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--s-leaf), var(--s-green-700)); }
+.jbs-site .s-cols { display: flex; align-items: flex-end; gap: 6px; height: 140px; }
+.jbs-site .s-col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; height: 100%; }
+.jbs-site .s-col-bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: var(--s-green-600); min-height: 2px; }
+.jbs-site .s-col-bar.zero { background: #e5e9e4; }
+.jbs-site .s-col-label { font-size: 10.5px; font-weight: 600; color: var(--s-muted) !important; }
+
+.jbs-site .s-table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.jbs-site .s-table th { text-align: left; padding: 10px 12px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .05em; background: #f6f7f5 !important; color: var(--s-muted) !important; border-bottom: 1px solid var(--s-line) !important; }
+.jbs-site .s-table td { padding: 11px 12px; border-bottom: 1px solid #f0ebe0 !important; color: var(--s-ink) !important; background: transparent !important; }
+.jbs-site .s-table tr:last-child td { border-bottom: 0 !important; }
+
+/* Chat */
+.jbs-site .s-chat { display: flex; flex-direction: column; height: calc(100vh - 60px - 84px - env(safe-area-inset-bottom)); }
+.jbs-site .s-chat-scroll { flex: 1; overflow-y: auto; padding: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.jbs-site .s-bubble { max-width: 78%; padding: 9px 13px; border-radius: 16px; font-size: 14.5px; line-height: 1.4; white-space: pre-wrap; word-wrap: break-word; }
+.jbs-site .s-bubble.me    { align-self: flex-end; background: var(--s-green-700); color: #fff !important; border-bottom-right-radius: 5px; }
+.jbs-site .s-bubble.them  { align-self: flex-start; background: var(--s-paper); border: 1px solid var(--s-line); color: var(--s-ink) !important; border-bottom-left-radius: 5px; }
+.jbs-site .s-bubble-time  { display: block; margin-top: 3px; font-size: 10.5px; opacity: .7; }
+.jbs-site .s-chat-input { display: flex; gap: 8px; padding: 10px 0 12px; border-top: 1px solid var(--s-line); background: var(--s-cream); }
+
+.jbs-site .s-empty { padding: 28px 16px; text-align: center; font-size: 14px; color: var(--s-muted) !important; }
+.jbs-site .s-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #000; }
+.jbs-site .s-video iframe, .jbs-site .s-video video { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.jbs-site .s-gallery { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 768px) { .jbs-site .s-gallery { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.jbs-site .s-gallery img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 14px; display: block; }
+.jbs-site .s-spin { animation: s-spin 1s linear infinite; }
+@keyframes s-spin { to { transform: rotate(360deg); } }

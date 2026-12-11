@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Beef, Heart, Baby, Milk, Wheat, DollarSign,
   Users, BarChart3, FileText, Bell, Settings, LogOut, ChevronLeft,
-  ChevronRight, Activity, Menu, X, Building2, PiggyBank
+  ChevronRight, Activity, Menu, X, Building2, PiggyBank, UserCheck
 } from 'lucide-react'
 import { useUIStore } from '../../store/useUIStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -18,6 +18,7 @@ const navItems = [
   { to: '/milk', icon: Milk, label: 'Milk Production' },
   { to: '/feed', icon: Wheat, label: 'Feed & Nutrition' },
   { to: '/sacco', icon: Building2, label: 'SACCO & Petty Cash' },
+  { to: '/member-portal', icon: UserCheck, label: 'Members Portal' },
   { to: '/staff', icon: Users, label: 'Staff' },
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
   { to: '/reports', icon: FileText, label: 'Reports' },

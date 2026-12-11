@@ -1,187 +1,134 @@
+/**
+ * syncEngine.js — farm data sync (animals, health, breeding, milk, feed, staff, notifications)
+ *
+ * All farm records now live in Supabase. Firebase is no longer used.
+ * (Sacco & finance tables are synced separately by supabaseSyncEngine.js.)
+ *
+ * How it works — same flow as before, new backend:
+ *   1. Every local write (Dexie) is caught by a hook and put on the offline queue (db.syncQueue).
+ *   2. The queue is pushed to Supabase straight away when online, or when the connection returns.
+ *   3. On start-up / reconnect all rows are pulled from Supabase into the local database.
+ *   4. Supabase realtime pushes other devices' changes in instantly.
+ *
+ * The old function names (initFirebase, fetchAllFromFirebase, getFirestoreDb) are kept
+ * so nothing else in the app has to change. getFirestoreDb() now returns null, which turns
+ * the stores' old direct Firestore calls into no-ops; their writes reach Supabase through the queue.
+ */
+
 import { db } from '../db/schema'
 import { useSyncStore } from '../store/useSyncStore'
-import { initializeApp } from 'firebase/app'
-import { getFirestore, collection, getDocs, doc, setDoc, deleteDoc, writeBatch } from 'firebase/firestore'
+import { supabase } from './supabaseClient'
+import { FARM_TABLE_NAMES, toFarmRow, fromFarmRow } from './farmTables'
 
-const firebaseConfig = {
-  apiKey: "AIzaSyBtBDImA3JxW6drta2qG8Kacx4lk7yG85M",
-  authDomain: "erands-guy.firebaseapp.com",
-  projectId: "erands-guy",
-  storageBucket: "erands-guy.firebasestorage.app",
-  messagingSenderId: "184159634431",
-  appId: "1:184159634431:web:a5a2f328444104562a1dca",
-  measurementId: "G-29GWN7E6C6"
-};
-
-let firestore = null
-
-// Prevents hooks from re-queuing data that came FROM Firebase
+// Prevents hooks from re-queuing data that came FROM Supabase
 let skipHooks = {}
 
 // Prevents hooks from being registered more than once
 let hooksInitialized = false
 
+let ready = false
+let realtimeChannel = null
+let lastFullPull = 0
+const missingTables = new Set()
+
+/** Kept for compatibility with App.jsx — the farm backend is now Supabase. */
 export function initFirebase() {
-  try {
-    const app = initializeApp(firebaseConfig)
-    firestore = getFirestore(app)
-    return true
-  } catch (e) {
-    console.warn('Firebase init failed:', e)
+  ready = true
+  return true
+}
+
+/** Firebase is retired: returning null makes the stores' legacy Firestore calls do nothing. */
+export function getFirestoreDb() { return null }
+
+// ─── Store reloads when remote data changes ──────────────────────────────────
+const RELOADERS = {
+  milkRecords:      [() => import('../store/useMilkStore').then(m => m.useMilkStore), 'loadRecords'],
+  animals:          [() => import('../store/useAnimalStore').then(m => m.useAnimalStore), 'loadAnimals'],
+  healthRecords:    [() => import('../store/useHealthStore').then(m => m.useHealthStore), 'loadRecords'],
+  breedingRecords:  [() => import('../store/useBreedingStore').then(m => m.useBreedingStore), 'loadRecords'],
+  feedInventory:    [() => import('../store/useFeedStore').then(m => m.useFeedStore), 'loadAll'],
+  feedTransactions: [() => import('../store/useFeedStore').then(m => m.useFeedStore), 'loadAll'],
+  staff:            [() => import('../store/useStaffStore').then(m => m.useStaffStore), 'loadAll'],
+  attendance:       [() => import('../store/useStaffStore').then(m => m.useStaffStore), 'loadAll'],
+  tasks:            [() => import('../store/useStaffStore').then(m => m.useStaffStore), 'loadAll'],
+  notifications:    [() => import('../store/useNotificationStore').then(m => m.useNotificationStore), 'loadNotifications'],
+}
+const reloadTimers = {}
+function scheduleReload(table) {
+  const entry = RELOADERS[table]
+  if (!entry) return
+  const [load, fn] = entry
+  const key = fn + table.slice(0, 4)
+  clearTimeout(reloadTimers[key])
+  reloadTimers[key] = setTimeout(async () => {
+    try {
+      const store = (await load())?.getState?.()
+      if (store && typeof store[fn] === 'function') await store[fn]()
+    } catch (_) {}
+  }, 400)
+}
+
+async function readAllRows(table) {
+  const rows = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase.from(table).select('*').order('id').range(from, from + 999)
+    if (error) throw error
+    rows.push(...data)
+    if (data.length < 1000) return rows
   }
-  return false
 }
 
-export function getFirestoreDb() { return firestore }
-
-// All tables that get synced via Firebase — Dexie name : Firebase collection name
-// NOTE: Sacco & Finance tables are intentionally excluded — they sync via Supabase instead
-const SYNC_TABLES = {
-  animals:          'animals',
-  healthRecords:    'healthRecords',
-  breedingRecords:  'breedingRecords',
-  milkRecords:      'milkRecords',
-  feedInventory:    'feedInventory',
-  feedTransactions: 'feedTransactions',
-  staff:            'staff',
-  attendance:       'attendance',
-  tasks:            'tasks',
-  notifications:    'notifications',
-  // saccoMembers, saccoShares, saccoInvestors, saccoTransactions,
-  // saccoSavings, saccoYearlySavings, finances ← handled by supabaseSyncEngine.js
-}
-
-import { onSnapshot } from 'firebase/firestore'
-
-// Store active listeners so we can unsubscribe if needed
-let unsubscribes = []
-
-// ─── Pull ALL data from Firebase into local IndexedDB (REAL-TIME) ─────────────
-// This replaces the old polling method with instant real-time sync
+// ─── Pull ALL farm data from Supabase into local IndexedDB ───────────────────
+// Records are only added/updated locally, never wiped, so a device can never lose
+// data because the cloud table was empty or unreachable.
 export async function fetchAllFromFirebase() {
-  if (!firestore) return
-  console.log('⬇️  Setting up real-time sync from Firebase...')
-
-  // Clear old listeners if we are reconnecting
-  unsubscribes.forEach(unsub => unsub())
-  unsubscribes = []
-
-  // Lazy-load stores to avoid circular imports
-  const getMilkStore   = () => import('../store/useMilkStore').then(m => m.useMilkStore.getState())
-  const getAnimalStore = () => import('../store/useAnimalStore').then(m => m.useAnimalStore?.getState?.())
-  const getFinanceStore= () => import('../store/useFinanceStore').then(m => m.useFinanceStore?.getState?.())
-  const getStaffStore  = () => import('../store/useStaffStore').then(m => m.useStaffStore?.getState?.())
-  const getFeedStore   = () => import('../store/useFeedStore').then(m => m.useFeedStore?.getState?.())
-  const getNotifStore  = () => import('../store/useNotificationStore').then(m => m.useNotificationStore?.getState?.())
-
-  // Map each Dexie table to the store reload function that should run when it changes
-  // Note: Sacco tables removed — they are now handled by supabaseSyncEngine
-  const MILK_TABLES  = new Set(['milkRecords'])
-  const ANIMAL_TABLES= new Set(['animals','healthRecords','breedingRecords'])
-  const FINANCE_TABLES=new Set(['finances'])
-  const STAFF_TABLES = new Set(['staff','attendance','tasks'])
-  const FEED_TABLES  = new Set(['feedInventory','feedTransactions'])
-  const NOTIF_TABLES = new Set(['notifications'])
-
-  // Debounce: avoid reloading the same store many times in one snapshot batch
-  let saccoReloadTimer = null
-  let milkReloadTimer  = null
-  let animalReloadTimer= null
-  let financeReloadTimer=null
-  let staffReloadTimer = null
-
-  const scheduleReload = (timerRef, delayMs, loaderFn, reloadFnName) => {
-    if (timerRef.current) clearTimeout(timerRef.current)
-    timerRef.current = setTimeout(async () => {
+  if (!ready || !navigator.onLine) return
+  lastFullPull = Date.now()
+  for (const table of FARM_TABLE_NAMES) {
+    try {
+      const rows = await readAllRows(table)
+      missingTables.delete(table)
+      if (rows.length === 0) continue
+      skipHooks[table] = true
       try {
-        const store = await loaderFn()
-        if (store && typeof store[reloadFnName] === 'function') {
-          await store[reloadFnName]()
-        }
-      } catch (_) {}
-      timerRef.current = null
-    }, delayMs)
-  }
-
-  // Use object wrappers so timers can be mutated inside the closure
-  const milkT   = { current: null }
-  const animalT = { current: null }
-  const financeT= { current: null }
-  const staffT  = { current: null }
-  const feedT   = { current: null }
-  const notifT  = { current: null }
-
-  try {
-    for (const [dexieTable, firebaseCollection] of Object.entries(SYNC_TABLES)) {
-      try {
-        const q = collection(firestore, firebaseCollection)
-        
-        // onSnapshot listens for real-time changes. Whenever ANY user adds/edits data,
-        // this triggers instantly and updates the local IndexedDB.
-        const unsub = onSnapshot(q, async (querySnapshot) => {
-          skipHooks[dexieTable] = true // Prevent echoing changes back to Firebase
-          try {
-            const toUpsert = []
-            const toDelete = []
-
-            querySnapshot.docChanges().forEach((change) => {
-              const docData = change.doc.data()
-              if (docData.id === '_placeholder') return
-
-              if (change.type === 'added' || change.type === 'modified') {
-                toUpsert.push(docData)
-              } else if (change.type === 'removed') {
-                toDelete.push(docData.id) // Get the ID to delete locally
-              }
-            })
-
-            // Apply Firebase changes to local IndexedDB
-            if (toUpsert.length > 0) {
-              await db[dexieTable].bulkPut(toUpsert)
-            }
-            if (toDelete.length > 0) {
-              await db[dexieTable].bulkDelete(toDelete)
-            }
-
-            // ── Notify the correct UI store to reload so screen updates instantly ──
-            const hasChanges = toUpsert.length > 0 || toDelete.length > 0
-            if (hasChanges) {
-              if (MILK_TABLES.has(dexieTable)) {
-                scheduleReload(milkT, 400, getMilkStore, 'loadRecords')
-              } else if (ANIMAL_TABLES.has(dexieTable)) {
-                scheduleReload(animalT, 400, getAnimalStore, 'loadAnimals')
-              } else if (FINANCE_TABLES.has(dexieTable)) {
-                scheduleReload(financeT, 400, getFinanceStore, 'loadTransactions')
-              } else if (STAFF_TABLES.has(dexieTable)) {
-                scheduleReload(staffT, 400, getStaffStore, 'loadAll')
-              } else if (FEED_TABLES.has(dexieTable)) {
-                scheduleReload(feedT, 400, getFeedStore, 'loadAll')
-              } else if (NOTIF_TABLES.has(dexieTable)) {
-                scheduleReload(notifT, 400, getNotifStore, 'loadNotifications')
-              }
-            }
-          } catch (err) {
-            console.error(`Error updating local ${dexieTable}:`, err)
-          } finally {
-            skipHooks[dexieTable] = false
-          }
-        }, (error) => {
-          console.warn(`Real-time sync error on ${dexieTable}:`, error.message)
-        })
-
-        unsubscribes.push(unsub)
-      } catch (e) {
-        console.warn(`Could not setup real-time sync for ${dexieTable}:`, e.message)
+        await db[table].bulkPut(rows.map(r => fromFarmRow(table, r)))
+      } finally {
+        skipHooks[table] = false
       }
+      scheduleReload(table)
+    } catch (e) {
+      if (!missingTables.has(table)) console.warn(`Supabase pull skipped for ${table}:`, e.message || e)
+      missingTables.add(table)
     }
-
-    useSyncStore.getState().setLastSynced(new Date().toISOString())
-    console.log('✅ Real-time Firebase sync initialized')
-  } catch (e) {
-    console.error('Fatal sync setup error:', e)
   }
+  startRealtime()
+  useSyncStore.getState().setLastSynced(new Date().toISOString())
 }
+export const fetchAllFarmData = fetchAllFromFirebase
 
+// ─── Realtime: apply other devices' changes instantly ────────────────────────
+function startRealtime() {
+  if (realtimeChannel) return
+  realtimeChannel = supabase.channel('farm-realtime')
+  for (const table of FARM_TABLE_NAMES) {
+    realtimeChannel.on('postgres_changes', { event: '*', schema: 'public', table }, async (payload) => {
+      skipHooks[table] = true
+      try {
+        if (payload.eventType === 'DELETE') {
+          if (payload.old?.id) await db[table].delete(payload.old.id)
+        } else if (payload.new?.id) {
+          await db[table].put(fromFarmRow(table, payload.new))
+        }
+        scheduleReload(table)
+      } catch (e) {
+        console.warn(`Realtime error on ${table}:`, e)
+      } finally {
+        skipHooks[table] = false
+      }
+    })
+  }
+  realtimeChannel.subscribe()
+}
 
 // ─── Add a single record change to the local pending queue ────────
 export async function addToSyncQueue(table, operation, recordId, data) {
@@ -195,97 +142,87 @@ export async function addToSyncQueue(table, operation, recordId, data) {
       createdAt: new Date().toISOString(),
     })
     useSyncStore.getState().incrementQueue()
-
-    // Immediately attempt to flush the queue if we are online
-    if (navigator.onLine && firestore) {
-      processSyncQueue()
-    }
+    if (navigator.onLine && ready) processSyncQueue()
   } catch (e) {
     console.warn('addToSyncQueue error:', e)
   }
 }
 
-// ─── Push all pending local changes up to Firebase (batched) ──────────────
+// ─── Push all pending local changes up to Supabase ───────────────
+// Failed items stay in the queue (status 'error') and are retried on the next run,
+// so nothing is lost while offline or before the Supabase tables exist.
 export async function processSyncQueue() {
-  if (!firestore) return
+  if (!ready) return
   const store = useSyncStore.getState()
   if (!store.isOnline || store.isSyncing) return
 
-  const pending = await db.syncQueue
-    .where('status').anyOf('pending', 'error')
-    .toArray()
-
+  const pending = await db.syncQueue.where('status').anyOf('pending', 'error').toArray()
   if (pending.length === 0) return
 
   store.setSyncing(true)
   store.setSyncError(null)
 
-  const BATCH_LIMIT = 500 // Firestore max ops per batch
-
   try {
-    // Split into upserts and deletes
-    const upserts = pending.filter(i => i.operation === 'upsert')
-    const deletes = pending.filter(i => i.operation === 'delete')
+    // Only the latest change per record matters (queue ids grow over time)
+    pending.sort((a, b) => a.id - b.id)
+    const latest = new Map()
+    for (const item of pending) latest.set(`${item.table}::${item.recordId}`, item)
+    const superseded = pending.filter(i => latest.get(`${i.table}::${i.recordId}`) !== i)
 
-    // ── Process upserts in batches of BATCH_LIMIT ──────────────────
-    for (let i = 0; i < upserts.length; i += BATCH_LIMIT) {
-      const chunk = upserts.slice(i, i + BATCH_LIMIT)
-      const batch = writeBatch(firestore)
-      const batchItems = []
+    const groups = {}
+    for (const item of latest.values()) {
+      const key = `${item.table}::${item.operation}`
+      ;(groups[key] = groups[key] || []).push(item)
+    }
 
-      for (const item of chunk) {
-        try {
-          const data = JSON.parse(item.data)
-          if (!data) continue
-          batch.set(doc(firestore, item.table, String(item.recordId)), data, { merge: true })
-          batchItems.push(item)
-        } catch (parseErr) {
-          // Bad JSON — mark as error so we don't retry forever
-          await db.syncQueue.update(item.id, { status: 'error', error: 'Bad data' })
-        }
+    const markDone = async (items) => {
+      if (!items.length) return
+      await db.syncQueue.bulkDelete(items.map(i => i.id))
+      useSyncStore.getState().setQueueCount(await db.syncQueue.where('status').anyOf('pending', 'error').count())
+    }
+    const markError = async (items, message) => {
+      for (const i of items) await db.syncQueue.update(i.id, { status: 'error', error: message })
+      store.setSyncError(message)
+    }
+
+    for (const [key, items] of Object.entries(groups)) {
+      const [table, operation] = key.split('::')
+      if (!FARM_TABLE_NAMES.includes(table)) {
+        // Old Firebase-era entries for Sacco/finance tables: those sync through supabaseSyncEngine
+        await markDone(items)
+        continue
       }
-
-      if (batchItems.length > 0) {
+      for (let i = 0; i < items.length; i += 500) {
+        const chunk = items.slice(i, i + 500)
         try {
-          await batch.commit()
-          for (const item of batchItems) {
-            await db.syncQueue.update(item.id, { status: 'synced' })
-            store.decrementQueue()
+          if (operation === 'delete') {
+            const { error } = await supabase.from(table).delete().in('id', chunk.map(c => String(c.recordId)))
+            if (error) throw error
+            await markDone(chunk)
+          } else {
+            const rows = []
+            const bad = []
+            for (const c of chunk) {
+              try {
+                const row = toFarmRow(table, { ...JSON.parse(c.data), id: c.recordId })
+                if (row) rows.push(row); else bad.push(c)
+              } catch (_) { bad.push(c) }
+            }
+            if (bad.length) await markError(bad, 'Bad data')
+            if (rows.length) {
+              const { error } = await supabase.from(table).upsert(rows, { onConflict: 'id' })
+              if (error) throw error
+            }
+            await markDone(chunk.filter(c => !bad.includes(c)))
           }
         } catch (e) {
-          console.error('Batch upsert failed:', e.message)
-          for (const item of batchItems) {
-            await db.syncQueue.update(item.id, { status: 'error', error: e.message })
-          }
-          store.setSyncError(e.message)
+          console.warn(`Supabase ${operation} on ${table} failed — will retry:`, e.message || e)
+          await markError(chunk, e.message || String(e))
         }
       }
     }
 
-    // ── Process deletes in batches of BATCH_LIMIT ──────────────────
-    for (let i = 0; i < deletes.length; i += BATCH_LIMIT) {
-      const chunk = deletes.slice(i, i + BATCH_LIMIT)
-      const batch = writeBatch(firestore)
-
-      for (const item of chunk) {
-        batch.delete(doc(firestore, item.table, String(item.recordId)))
-      }
-
-      try {
-        await batch.commit()
-        for (const item of chunk) {
-          await db.syncQueue.update(item.id, { status: 'synced' })
-          store.decrementQueue()
-        }
-      } catch (e) {
-        console.error('Batch delete failed:', e.message)
-        for (const item of chunk) {
-          await db.syncQueue.update(item.id, { status: 'error', error: e.message })
-        }
-        store.setSyncError(e.message)
-      }
-    }
-
+    await markDone(superseded)
     store.setLastSynced(new Date().toISOString())
   } catch (e) {
     store.setSyncError(e.message)
@@ -299,128 +236,73 @@ export function setupDexieHooks() {
   if (hooksInitialized) return
   hooksInitialized = true
 
-  Object.keys(SYNC_TABLES).forEach(table => {
-    // CREATE — a new record was inserted locally
-    db[table].hook('creating', function (primKey, obj, trans) {
+  FARM_TABLE_NAMES.forEach(table => {
+    db[table].hook('creating', function (primKey, obj) {
       this.onsuccess = function (generatedKey) {
         if (skipHooks[table]) return
-        setTimeout(() => {
-          addToSyncQueue(table, 'upsert', generatedKey, { ...obj, id: generatedKey })
-        }, 0)
+        setTimeout(() => addToSyncQueue(table, 'upsert', generatedKey, { ...obj, id: generatedKey }), 0)
       }
     })
 
-    // UPDATE — an existing record was modified locally
-    // IMPORTANT: onsuccess receives nothing useful; capture mods+obj BEFORE it fires
+    // Capture mods + obj BEFORE onsuccess fires
     db[table].hook('updating', function (mods, primKey, obj) {
-      const fullRecord = { ...obj, ...mods }   // reconstruct the updated record
+      if (skipHooks[table]) return
+      const fullRecord = { ...obj, ...mods }
       this.onsuccess = function () {
-        if (skipHooks[table]) return
-        setTimeout(() => {
-          addToSyncQueue(table, 'upsert', primKey, fullRecord)
-        }, 0)
+        setTimeout(() => addToSyncQueue(table, 'upsert', primKey, fullRecord), 0)
       }
     })
 
-    // DELETE — a record was removed locally
     db[table].hook('deleting', function (primKey, obj, trans) {
       if (skipHooks[table]) return
       if (trans && typeof trans.on === 'function') {
-        trans.on('complete', () => {
-          setTimeout(() => {
-            addToSyncQueue(table, 'delete', primKey, null)
-          }, 0)
-        })
+        trans.on('complete', () => setTimeout(() => addToSyncQueue(table, 'delete', primKey, null), 0))
       } else {
-        setTimeout(() => {
-          addToSyncQueue(table, 'delete', primKey, null)
-        }, 0)
+        setTimeout(() => addToSyncQueue(table, 'delete', primKey, null), 0)
       }
     })
   })
 }
 
-// ─── Migration Helper: Upload all existing local data to Firebase ─
+// ─── Upload every local farm record to Supabase (manual recovery tool) ───────
 export async function forceUploadAllLocalData() {
-  if (!firestore) return
-  console.log('⬆️ Forcing upload of all existing local data to Firebase...')
-  
-  try {
-    for (const [dexieTable, firebaseCollection] of Object.entries(SYNC_TABLES)) {
-      const records = await db[dexieTable].toArray()
-      if (records.length === 0) continue
-      
-      let count = 0
-      // Process in batches of 500 (Firestore limit)
-      for (let i = 0; i < records.length; i += 500) {
-        const batch = writeBatch(firestore)
-        const chunk = records.slice(i, i + 500)
-        
-        for (const record of chunk) {
-          if (!record.id) continue
-          const docRef = doc(firestore, firebaseCollection, String(record.id))
-          batch.set(docRef, record, { merge: true })
-          count++
-        }
-        
-        await batch.commit()
-      }
-      console.log(`✅ Uploaded ${count} records to [${firebaseCollection}]`)
+  console.log('⬆️ Uploading all local farm data to Supabase...')
+  for (const table of FARM_TABLE_NAMES) {
+    const rows = (await db[table].toArray()).map(r => toFarmRow(table, r)).filter(Boolean)
+    for (let i = 0; i < rows.length; i += 500) {
+      const { error } = await supabase.from(table).upsert(rows.slice(i, i + 500), { onConflict: 'id' })
+      if (error) { console.error(`❌ ${table}:`, error.message); break }
     }
-    console.log('🚀 Migration to Firebase complete! Check your Firebase Console.')
-  } catch (e) {
-    console.error('❌ Migration failed:', e)
+    if (rows.length) console.log(`✅ ${table}: ${rows.length} records`)
   }
 }
 
-// ─── Force Upload ONLY Sacco Data (now redirects to Supabase) ──────────────
 export async function forceUploadSaccoData() {
-  // Sacco data now lives in Supabase, not Firebase
-  // Import and call the Supabase version
   const { forceUploadSaccoToSupabase } = await import('./supabaseSyncEngine')
   return forceUploadSaccoToSupabase()
 }
 
-// ─── Init Helper: Create empty placeholder docs to make collections visible ─
-export async function initializeEmptyCollections() {
-  if (!firestore) return
-  console.log('⬆️ Generating placeholders to make all collections visible...')
-  
-  try {
-    for (const firebaseCollection of Object.values(SYNC_TABLES)) {
-      // Write a dummy document so Firebase creates the collection.
-      // The app is programmed to ignore any document with id: '_placeholder'
-      await setDoc(doc(firestore, firebaseCollection, '_placeholder'), {
-        id: '_placeholder',
-        note: 'This keeps the collection visible in Firebase even when empty. Do not delete unless you have other data here.'
-      })
-    }
-    console.log('✅ Placeholders created! Refresh your Firebase Console to see all categories.')
-  } catch (e) {
-    console.error('❌ Placeholder generation failed:', e)
-  }
-}
+/** No longer needed — Supabase tables are created by supabase/farm_tables_schema.sql */
+export async function initializeEmptyCollections() {}
 
 // ─── Bootstrap: call this once from App.jsx ───────────────────────
 export function initSyncEngine() {
   const store = useSyncStore.getState()
+  ready = true
 
   setupDexieHooks()
 
-  // Expose migration tools globally for easy manual triggering
-  window.forceUploadToFirebase = forceUploadAllLocalData
-  window.initializeEmptyCollections = initializeEmptyCollections
+  window.forceUploadFarmToSupabase = forceUploadAllLocalData
 
-  const handleOnline = () => {
-    store.setOnline(true)
-    // When connection is restored: push local changes, then pull latest from cloud
-    processSyncQueue().then(() => fetchAllFromFirebase())
-  }
+  const sync = () => processSyncQueue().then(() => fetchAllFromFirebase())
+
+  const handleOnline = () => { store.setOnline(true); sync() }
   const handleOffline = () => store.setOnline(false)
+  // A full pull on focus only if the last one is older than 10 minutes — realtime covers the rest
   const handleFocus = () => {
-    if (navigator.onLine && firestore) {
-      processSyncQueue().then(() => fetchAllFromFirebase())
-    }
+    if (!navigator.onLine) return
+    processSyncQueue()
+    if (Date.now() - lastFullPull > 10 * 60 * 1000) fetchAllFromFirebase()
   }
 
   window.addEventListener('online', handleOnline)
@@ -428,18 +310,12 @@ export function initSyncEngine() {
   window.addEventListener('focus', handleFocus)
   store.setOnline(navigator.onLine)
 
-  // Count any existing pending items from previous sessions
-  db.syncQueue
-    .where('status').anyOf('pending', 'error')
-    .count()
-    .then(n => store.setQueueCount(n))
+  db.syncQueue.where('status').anyOf('pending', 'error').count().then(n => store.setQueueCount(n))
 
-  // Auto-sync every 2 minutes when online
-  const interval = setInterval(() => {
-    if (navigator.onLine && firestore) {
-      processSyncQueue().then(() => fetchAllFromFirebase())
-    }
-  }, 2 * 60 * 1000)
+  // Push anything left over from previous sessions (including changes Firebase never accepted)
+  if (navigator.onLine) processSyncQueue()
+
+  const interval = setInterval(() => { if (navigator.onLine) processSyncQueue() }, 2 * 60 * 1000)
 
   return () => {
     window.removeEventListener('online', handleOnline)

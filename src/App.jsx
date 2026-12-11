@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
 import { useAuthStore } from './store/useAuthStore'
 import { useUIStore } from './store/useUIStore'
@@ -21,6 +21,14 @@ import Reports from './pages/Reports'
 import Notifications from './pages/Notifications'
 import Settings from './pages/Settings'
 import Sacco from './pages/Sacco'
+import MemberPortalAdmin from './pages/MemberPortalAdmin'
+
+// Public website + member portal
+import SiteLayout from './site/SiteLayout'
+import SiteHome from './site/Home'
+import SiteProducts from './site/Products'
+import SiteChat from './site/Chat'
+import SiteAccount from './site/Account'
 
 // Protected Route Wrapper
 const ProtectedRoute = () => {
@@ -35,11 +43,19 @@ const ProtectedRoute = () => {
 
 function App() {
   const { initTheme } = useUIStore()
+  const { isAuthenticated } = useAuthStore()
+  const syncStarted = useRef(false)
+  const cleanupSyncRef = useRef(null)
 
+  useEffect(() => { initTheme() }, [])
+
+  // The farm & Sacco data sync only runs for the logged-in admin, so public
+  // website visitors and members never download the system's records.
   useEffect(() => {
-    initTheme()
+    if (!isAuthenticated || syncStarted.current) return
+    syncStarted.current = true
 
-    const ok = initFirebase()
+    const ok = initFirebase() // farm data backend (now Supabase — see services/syncEngine.js)
     if (ok && navigator.onLine) {
       // Pull latest cloud data so all users see the same records
       fetchAllFromFirebase()
@@ -49,17 +65,30 @@ function App() {
     initSaccoSync()
 
     // Start the offline sync engine (queues writes, flushes on reconnect)
-    const cleanupSync = initSyncEngine()
-    return () => cleanupSync()
+    cleanupSyncRef.current = initSyncEngine()
+  }, [isAuthenticated])
+
+  useEffect(() => () => {
+    cleanupSyncRef.current?.()
+    cleanupSyncRef.current = null
+    syncStarted.current = false
   }, [])
 
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
-        
+
+        {/* Public website & member portal */}
+        <Route element={<SiteLayout />}>
+          <Route path="/" element={<SiteHome />} />
+          <Route path="/products" element={<SiteProducts />} />
+          <Route path="/chat" element={<SiteChat />} />
+          <Route path="/account" element={<SiteAccount />} />
+        </Route>
+
+        {/* Admin system (PIN login) */}
         <Route element={<ProtectedRoute />}>
-          <Route path="/" element={<Navigate to="/dashboard" replace />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/animals" element={<Animals />} />
           <Route path="/health" element={<Health />} />
@@ -67,6 +96,7 @@ function App() {
           <Route path="/milk" element={<Milk />} />
           <Route path="/feed" element={<Feed />} />
           <Route path="/sacco" element={<Sacco />} />
+          <Route path="/member-portal" element={<MemberPortalAdmin />} />
           <Route path="/staff" element={<Staff />} />
           <Route path="/analytics" element={<Analytics />} />
           <Route path="/reports" element={<Reports />} />

@@ -1,6 +1,5 @@
 import { db } from '../db/schema'
-import { getFirestoreDb } from './syncEngine'
-import { doc, getDoc, setDoc, collection, query, where, getDocs, writeBatch } from 'firebase/firestore'
+import { supabase } from './supabaseClient'
 
 const SETTINGS_KEY = 'historicalCowNames'
 
@@ -44,20 +43,23 @@ export async function loadHistoricalCowNames() {
     console.warn('Could not read historicalCowNames from local db:', e)
   }
 
-  // Also check Firestore if online
+  // Merge with the shared copy in Supabase (farmSettings) when online
   try {
-    const firestore = getFirestoreDb()
-    if (firestore && navigator.onLine) {
-      const snap = await getDoc(doc(firestore, 'settings', SETTINGS_KEY))
-      if (snap.exists()) {
-        const cloudMapping = snap.data()?.mapping || {}
-        mapping = { ...mapping, ...cloudMapping }
-        // Cache to local Dexie
-        await db.settings.put({ key: SETTINGS_KEY, value: mapping })
+    if (navigator.onLine) {
+      const { data, error } = await supabase.from('farmSettings').select('value').eq('key', SETTINGS_KEY).maybeSingle()
+      if (!error) {
+        const cloudMapping = data?.value || {}
+        const merged = { ...mapping, ...cloudMapping }
+        await db.settings.put({ key: SETTINGS_KEY, value: merged })
+        // First run after leaving Firebase: share this device's names with every other device
+        if (Object.keys(merged).length > Object.keys(cloudMapping).length) {
+          await supabase.from('farmSettings').upsert({ key: SETTINGS_KEY, value: merged, updatedAt: new Date().toISOString() }, { onConflict: 'key' })
+        }
+        mapping = merged
       }
     }
   } catch (e) {
-    console.warn('Could not sync historicalCowNames from firestore:', e)
+    console.warn('Could not sync historicalCowNames from Supabase:', e)
   }
 
   return mapping
@@ -76,17 +78,10 @@ export async function saveHistoricalCowNames(updatedMap) {
     // 2. Persist to Dexie settings
     await db.settings.put({ key: SETTINGS_KEY, value: merged })
 
-    // 3. Persist to Firestore settings
-    const firestore = getFirestoreDb()
-    if (firestore && navigator.onLine) {
-      try {
-        await setDoc(doc(firestore, 'settings', SETTINGS_KEY), {
-          mapping: merged,
-          updatedAt: new Date().toISOString()
-        })
-      } catch (e) {
-        console.warn('Firestore settings save warning:', e)
-      }
+    // 3. Persist to Supabase so every device sees the names
+    if (navigator.onLine) {
+      const { error } = await supabase.from('farmSettings').upsert({ key: SETTINGS_KEY, value: merged, updatedAt: new Date().toISOString() }, { onConflict: 'key' })
+      if (error) console.warn('Supabase settings save warning:', error.message)
     }
 
     // 4. Backfill local Dexie milkRecords
@@ -105,26 +100,15 @@ export async function saveHistoricalCowNames(updatedMap) {
       }
     }
 
-    // 5. Backfill Firestore milkRecords in batches
-    if (firestore && navigator.onLine) {
+    // 5. The local modify() above is queued by the sync engine hooks and pushed to Supabase.
+    //    Also update Supabase directly so records not on this device are renamed too.
+    if (navigator.onLine) {
       for (const [animalId, info] of Object.entries(updatedMap)) {
         if (!animalId || !info?.name) continue
-        try {
-          const q = query(collection(firestore, 'milkRecords'), where('animalId', '==', animalId))
-          const snap = await getDocs(q)
-          if (!snap.empty) {
-            const batch = writeBatch(firestore)
-            snap.forEach(d => {
-              batch.update(d.ref, {
-                animalName: info.name || '',
-                tagNumber: info.tagNumber || ''
-              })
-            })
-            await batch.commit()
-          }
-        } catch (e) {
-          console.warn(`Firestore milkRecords backfill warning for ${animalId}:`, e)
-        }
+        const { error } = await supabase.from('milkRecords')
+          .update({ animalName: info.name || '', tagNumber: info.tagNumber || '' })
+          .eq('animalId', animalId)
+        if (error) console.warn(`Supabase milkRecords backfill warning for ${animalId}:`, error.message)
       }
     }
 
