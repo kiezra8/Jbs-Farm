@@ -8,13 +8,14 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'masked-icon.svg'],
+      includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
-        name: 'JBS Farm Management System',
-        short_name: 'JBS Farm',
-        description: 'Enterprise cattle farm management system',
-        theme_color: '#0f172a',
-        background_color: '#0f172a',
+        name: "JB's Team 100 Modern Farmers SACCO",
+        short_name: "JB's Team 100",
+        description: "JB's Team 100 Modern Farmers SACCO, Kampala Branch",
+        theme_color: '#0b5e35',
+        background_color: '#ffffff',
+        start_url: '/',
         display: 'standalone',
         icons: [
           { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
@@ -24,6 +25,8 @@ export default defineConfig({
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
+        // sitemap.xml / robots.txt must come from the server, not the app shell
+        navigateFallbackDenylist: [/^\/sitemap\.xml$/, /^\/robots\.txt$/],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

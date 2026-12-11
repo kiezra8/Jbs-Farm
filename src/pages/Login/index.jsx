@@ -1,31 +1,56 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
-import { Eye, EyeOff, Lock, Beef } from 'lucide-react'
+import { Eye, EyeOff, Lock, Beef, Mail, KeyRound, Loader2, ArrowLeft } from 'lucide-react'
 import { useAuthStore } from '../../store/useAuthStore'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, Link } from 'react-router-dom'
 
 export default function Login() {
-  const [pin, setPin] = useState('')
-  const [error, setError] = useState('')
-  const [showPin, setShowPin] = useState(false)
-  const { login } = useAuthStore()
+  const { signIn, createAdminAccount, sendPasswordReset, setNewPassword, isAuthenticated, passwordRecovery } = useAuthStore()
   const navigate = useNavigate()
+  const [mode, setMode] = useState('signin') // signin | create | forgot
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [showPw, setShowPw] = useState(false)
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (isAuthenticated && !passwordRecovery) navigate('/dashboard', { replace: true })
+  }, [isAuthenticated, passwordRecovery])
+
+  const switchMode = (m) => { setMode(m); setError(''); setInfo(''); setPassword(''); setConfirm('') }
+
+  const run = async (fn) => {
+    setBusy(true); setError(''); setInfo('')
+    try { await fn() } catch (e) { setError(e.message || String(e)) } finally { setBusy(false) }
+  }
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (login(pin)) {
-      navigate('/dashboard')
-    } else {
-      setError('Incorrect PIN. Please try again.')
-      setPin('')
-      setTimeout(() => setError(''), 3000)
+    if (passwordRecovery) {
+      if (password.length < 8) return setError('Use at least 8 characters.')
+      if (password !== confirm) return setError('The passwords do not match.')
+      return run(async () => { await setNewPassword(password); navigate('/dashboard', { replace: true }) })
     }
+    if (mode === 'signin') return run(async () => { await signIn(email, password); navigate('/dashboard', { replace: true }) })
+    if (mode === 'create') {
+      if (password.length < 8) return setError('Use at least 8 characters.')
+      if (password !== confirm) return setError('The passwords do not match.')
+      return run(async () => {
+        const result = await createAdminAccount(email, password)
+        if (result === 'signed-in') navigate('/dashboard', { replace: true })
+        else { setInfo('Almost done. Open the confirmation email sent to your inbox, then come back and sign in.'); setMode('signin'); setPassword(''); setConfirm('') }
+      })
+    }
+    if (mode === 'forgot') return run(async () => { await sendPasswordReset(email); setInfo('A password reset link was sent to your email.') })
   }
 
-  const handlePadPress = (val) => {
-    if (val === 'del') { setPin(p => p.slice(0, -1)); return }
-    if (pin.length < 6) setPin(p => p + val)
-  }
+  const title = passwordRecovery ? 'Set a new password'
+    : mode === 'create' ? 'Create the admin password'
+    : mode === 'forgot' ? 'Reset your password'
+    : 'Admin sign in'
 
   return (
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden"
@@ -78,70 +103,66 @@ export default function Login() {
         >
           <div className="flex items-center gap-2 mb-6">
             <Lock size={16} className="text-green-400" />
-            <span className="text-sm font-medium text-slate-300">Enter your PIN to access</span>
+            <span className="text-sm font-medium text-slate-300">{title}</span>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* PIN Input */}
-            <div className="relative">
-              <div className="flex justify-center gap-3 mb-4">
-                {Array.from({ length: Math.max(4, pin.length + 1 <= 6 ? pin.length + 1 : 6) }, (_, i) => (
-                  <div key={i}
-                    className={`w-3 h-3 rounded-full transition-all duration-200 ${i < pin.length ? 'scale-125' : 'scale-100'}`}
-                    style={{ background: i < pin.length ? '#22c55e' : 'rgba(255,255,255,0.15)', boxShadow: i < pin.length ? '0 0 8px rgba(34,197,94,0.6)' : 'none' }}
-                  />
-                ))}
-              </div>
+            {!passwordRecovery && (
               <div className="relative">
-                <input
-                  type={showPin ? 'text' : 'password'}
-                  value={pin}
-                  onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="Enter PIN"
-                  className="input-field text-center text-lg tracking-widest pr-10"
-                  autoFocus
-                />
-                <button type="button" onClick={() => setShowPin(s => !s)}
+                <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Admin email"
+                  className="input-field pl-9" autoComplete="email" autoFocus required />
+              </div>
+            )}
+
+            {(passwordRecovery || mode !== 'forgot') && (
+              <div className="relative">
+                <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
+                  placeholder={passwordRecovery || mode === 'create' ? 'New password (8+ characters)' : 'Password'}
+                  className="input-field pl-9 pr-10" autoComplete={mode === 'signin' && !passwordRecovery ? 'current-password' : 'new-password'} required />
+                <button type="button" onClick={() => setShowPw(s => !s)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors">
-                  {showPin ? <EyeOff size={16} /> : <Eye size={16} />}
+                  {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
-            </div>
+            )}
 
-            {/* Number Pad */}
-            <div className="grid grid-cols-3 gap-2">
-              {['1','2','3','4','5','6','7','8','9','','0','del'].map((k) => (
-                <button
-                  key={k} type="button"
-                  onClick={() => k && handlePadPress(k)}
-                  disabled={!k}
-                  className={`py-3 rounded-xl font-display font-semibold text-lg transition-all duration-150 active:scale-95
-                    ${!k ? 'invisible' : k === 'del'
-                      ? 'bg-red-500/10 border border-red-500/20 text-red-400 hover:bg-red-500/20 text-sm'
-                      : 'hover:bg-white/10 active:bg-white/15 border border-white/05 text-white'}`}
-                  style={{ background: k && k !== 'del' ? 'rgba(255,255,255,0.05)' : undefined }}
-                >
-                  {k === 'del' ? '⌫' : k}
-                </button>
-              ))}
-            </div>
+            {(passwordRecovery || mode === 'create') && (
+              <input type={showPw ? 'text' : 'password'} value={confirm} onChange={e => setConfirm(e.target.value)}
+                placeholder="Repeat password" className="input-field" autoComplete="new-password" required />
+            )}
 
-            {/* Error */}
             {error && (
               <motion.p initial={{ opacity: 0, y: -5 }} animate={{ opacity: 1, y: 0 }}
                 className="text-red-400 text-sm text-center">{error}</motion.p>
             )}
+            {info && <p className="text-green-400 text-sm text-center">{info}</p>}
 
-            <button type="submit" disabled={pin.length < 4}
+            <button type="submit" disabled={busy}
               className="btn-primary w-full justify-center py-3 text-base disabled:opacity-40 disabled:cursor-not-allowed">
-              Unlock System
+              {busy && <Loader2 size={16} className="animate-spin" />}
+              {passwordRecovery ? 'Save new password' : mode === 'create' ? 'Create password' : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
             </button>
           </form>
 
-          <p className="text-center text-xs text-slate-600 mt-4">
-            Default PIN: <span className="text-slate-400 font-mono">1234</span>
-          </p>
+          {!passwordRecovery && (
+            <div className="mt-5 space-y-2 text-center text-xs">
+              {mode === 'signin' ? (
+                <>
+                  <button type="button" onClick={() => switchMode('forgot')} className="block w-full text-slate-400 hover:text-white">Forgot password?</button>
+                  <button type="button" onClick={() => switchMode('create')} className="block w-full text-slate-500 hover:text-white">First time? Create the admin password</button>
+                </>
+              ) : (
+                <button type="button" onClick={() => switchMode('signin')} className="inline-flex items-center gap-1 text-slate-400 hover:text-white"><ArrowLeft size={12} /> Back to sign in</button>
+              )}
+            </div>
+          )}
         </motion.div>
+
+        <p className="text-center text-xs text-slate-500 mt-4">
+          <Link to="/" className="hover:text-white">← Back to the SACCO website</Link>
+        </p>
 
         <p className="text-center text-xs text-slate-600 mt-6">
           JBS Farm Management System v1.0 · Offline-First

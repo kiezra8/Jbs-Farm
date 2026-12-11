@@ -1,8 +1,7 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
+import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
-import { useAuthStore } from '../store/useAuthStore'
 import { submitApplication, loginWithCode, checkApplicationStatus } from './memberApi'
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
@@ -173,7 +172,6 @@ function StatusCheck({ onBack }) {
 
 export default function Account() {
   const { member, notice } = useMemberSession()
-  const { isAuthenticated } = useAuthStore()
   const [params, setParams] = useSearchParams()
   const [submitted, setSubmitted] = useState(false)
   const view = params.get('view') || 'choose'
@@ -199,9 +197,16 @@ export default function Account() {
       ) : view === 'status' ? (
         <StatusCheck onBack={() => go('choose')} />
       ) : (
-        <div style={{ maxWidth: 480, margin: '0 auto' }}>
-          <div className="s-h2" style={{ fontSize: 26 }}>Welcome</div>
-          <p className="s-muted" style={{ fontSize: 14.5, marginTop: 4 }}>Join the SACCO or log in to see your savings and shares.</p>
+        <div style={{ maxWidth: 520, margin: '0 auto' }}>
+          <div className="s-card" style={{ padding: 18 }}>
+            <div className="s-kicker">Welcome</div>
+            <h1 className="s-h2" style={{ marginTop: 4 }}>Farmers saving, investing and growing together</h1>
+            <p className="s-muted" style={{ fontSize: 14.5, marginTop: 6, lineHeight: 1.55 }}>
+              JB's Team 100 Modern Farmers SACCO helps members save every month, own shares, and invest in dairy
+              farming through our investment club — while the farm supplies fresh milk, yoghurt, manure and feeds.
+            </p>
+          </div>
+          <p className="s-muted" style={{ fontSize: 14.5, marginTop: 18 }}>Join the SACCO or log in to see your savings and shares.</p>
           {notice && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{notice}</div>}
           <div className="grid gap-3" style={{ marginTop: 18 }}>
             <button className="s-card text-left" style={{ padding: 18, display: 'flex', gap: 14, alignItems: 'center', cursor: 'pointer' }} onClick={() => go('signup')}>
@@ -214,11 +219,6 @@ export default function Account() {
             </button>
           </div>
           <button className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 16 }} onClick={() => go('status')}>Check my application status</button>
-          <div style={{ marginTop: 28, paddingTop: 16, borderTop: '1px solid var(--s-line)' }}>
-            <Link to={isAuthenticated ? '/dashboard' : '/login'} className="s-btn s-btn-ghost" style={{ fontSize: 13 }}>
-              <ShieldCheck size={16} /> {isAuthenticated ? 'Open admin system' : 'Admin login'}
-            </Link>
-          </div>
         </div>
       )}
     </div>

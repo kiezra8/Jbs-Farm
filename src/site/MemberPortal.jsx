@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { LogOut, Download, Loader2, Target, Trash2, Plus, Wallet, PieChart, TrendingUp, Sprout, RefreshCw } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { LogOut, Download, Loader2, Target, Trash2, Plus, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { getPortalData, listGoals, addGoal, deleteGoal } from './memberApi'
 import { formatUGXShort as ugx } from './imageUtils'
@@ -282,6 +283,12 @@ export default function MemberPortal() {
           <button onClick={() => logout()} className="s-btn" style={{ padding: '8px 12px', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 13 }}><LogOut size={15} /> Log out</button>
         </div>
       </div>
+
+      <Link to="/news" className="s-card" style={{ marginTop: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none' }}>
+        <span style={{ width: 38, height: 38, borderRadius: 11, background: 'var(--s-brown-100)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Megaphone size={18} className="s-brown" /></span>
+        <span style={{ flex: 1 }}><span className="s-ink" style={{ display: 'block', fontWeight: 700 }}>SACCO news & updates</span><span className="s-muted" style={{ fontSize: 12.5 }}>Latest announcements, photos and videos</span></span>
+        <ChevronRight size={18} className="s-muted" />
+      </Link>
 
       <div className="s-tabs" style={{ marginTop: 14 }}>
         {tabs.map(t => <button key={t.key} className={`s-tab ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>{t.label}</button>)}

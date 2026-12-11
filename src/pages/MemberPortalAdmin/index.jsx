@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   UserCheck, UserX, KeyRound, Ban, RotateCcw, Trash2, MessageCircle, Globe, History, Search,
-  Copy, Send, Loader2, Eye, Plus, RefreshCw, AlertTriangle, Phone,
+  Copy, Send, Loader2, Eye, Plus, RefreshCw, AlertTriangle, Phone, Megaphone, Clock, Square,
 } from 'lucide-react'
 import Modal from '../../components/ui/Modal'
 import { useSaccoStore, findMatchingMember, cleanName } from '../../store/useSaccoStore'
@@ -13,6 +13,7 @@ import {
   listMedia, addMedia, deleteMedia, generateAccessCode,
 } from '../../site/memberApi'
 import { compressImage } from '../../site/imageUtils'
+import { listAllNews, createNews, updateNews, deleteNews, newsStatus, MAX_IMAGES, MAX_VIDEO_MB } from '../../site/newsApi'
 
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
 const waLink = (phone, text) => {
@@ -575,6 +576,180 @@ function WebsiteTab() {
   )
 }
 
+// ─── Tab: SACCO news (members only, with a visibility period) ───────────────
+const DURATIONS = [
+  { key: '1d', label: '1 day', days: 1 },
+  { key: '3d', label: '3 days', days: 3 },
+  { key: '1w', label: '1 week', days: 7 },
+  { key: '2w', label: '2 weeks', days: 14 },
+  { key: '1m', label: '1 month', days: 30 },
+  { key: '3m', label: '3 months', days: 90 },
+  { key: 'date', label: 'Until a date…' },
+  { key: 'forever', label: 'No end date' },
+]
+
+function NewsTab() {
+  const blank = { title: '', body: '', mediaType: 'images', imageFiles: [], videoMode: 'link', videoUrl: '', videoFile: null, duration: '1w', untilDate: '', startDate: '' }
+  const [form, setForm] = useState(blank)
+  const [previews, setPreviews] = useState([])
+  const [items, setItems] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [error, setError] = useState('')
+  const [deleting, setDeleting] = useState(null)
+
+  const load = () => listAllNews().then(setItems).catch(e => setError(e.message))
+  useEffect(() => { load() }, [])
+  useEffect(() => {
+    const urls = form.imageFiles.map(f => URL.createObjectURL(f))
+    setPreviews(urls)
+    return () => urls.forEach(u => URL.revokeObjectURL(u))
+  }, [form.imageFiles])
+
+  const set = (patch) => setForm(f => ({ ...f, ...patch }))
+
+  const computeWindow = () => {
+    const from = form.startDate ? new Date(`${form.startDate}T00:00:00`) : new Date()
+    let until = null
+    const d = DURATIONS.find(x => x.key === form.duration)
+    if (d?.days) until = new Date(from.getTime() + d.days * 864e5)
+    if (form.duration === 'date') {
+      if (!form.untilDate) throw new Error('Choose the last day members can see this post.')
+      until = new Date(`${form.untilDate}T23:59:59`)
+      if (until <= from) throw new Error('The end date must be after the start.')
+    }
+    return { visibleFrom: from.toISOString(), visibleUntil: until ? until.toISOString() : null }
+  }
+
+  const publish = async (e) => {
+    e.preventDefault()
+    setError('')
+    try {
+      if (!form.title.trim()) throw new Error('Add a title.')
+      if (form.mediaType === 'images' && form.imageFiles.length === 0) throw new Error('Add at least one photo, or choose "Text only".')
+      if (form.mediaType === 'video' && form.videoMode === 'link' && !form.videoUrl.trim()) throw new Error('Paste the video link.')
+      if (form.mediaType === 'video' && form.videoMode === 'upload' && !form.videoFile) throw new Error('Choose the video file.')
+      const win = computeWindow()
+      setBusy(true)
+      await createNews({
+        title: form.title, body: form.body, mediaType: form.mediaType,
+        imageFiles: form.imageFiles,
+        videoUrl: form.videoMode === 'link' ? form.videoUrl : '',
+        videoFile: form.videoMode === 'upload' ? form.videoFile : null,
+        ...win,
+      }, setProgress)
+      setForm(blank)
+      await load()
+    } catch (x) { setError(x.message) } finally { setBusy(false); setProgress('') }
+  }
+
+  const fmt = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'No end date'
+  const act = async (fn) => { setError(''); try { await fn(); await load() } catch (x) { setError(x.message) } }
+
+  return (
+    <div className="grid lg:grid-cols-[420px_1fr] gap-4">
+      <form onSubmit={publish} className="glass-card p-4 space-y-3 h-fit">
+        <p className="text-white font-semibold flex items-center gap-2"><Megaphone size={16} /> New update for members</p>
+        <input className="input-field" placeholder="Title" value={form.title} onChange={e => set({ title: e.target.value })} maxLength={140} />
+        <textarea className="input-field min-h-[90px]" placeholder="Message (optional)" value={form.body} onChange={e => set({ body: e.target.value })} />
+
+        <div className="flex gap-2">
+          {[['images', 'Photos'], ['video', 'Video'], ['text', 'Text only']].map(([k, l]) => (
+            <button type="button" key={k} onClick={() => set({ mediaType: k })} className={form.mediaType === k ? 'btn-primary flex-1' : 'btn-secondary flex-1'}>{l}</button>
+          ))}
+        </div>
+
+        {form.mediaType === 'images' && (
+          <div>
+            <input type="file" accept="image/*" multiple className="block text-sm text-slate-300"
+              onChange={e => { const files = [...e.target.files].slice(0, MAX_IMAGES); e.target.value = ''; set({ imageFiles: files }) }} />
+            <p className="text-[11px] text-slate-500 mt-1">Up to {MAX_IMAGES} photos. They are resized automatically.</p>
+            {previews.length > 0 && <div className="grid grid-cols-3 gap-2 mt-2">{previews.map(u => <img key={u} src={u} alt="" className="w-full aspect-square object-cover rounded-lg" />)}</div>}
+          </div>
+        )}
+
+        {form.mediaType === 'video' && (
+          <div className="space-y-2">
+            <div className="flex gap-4 text-sm text-slate-300">
+              <label className="flex items-center gap-2"><input type="radio" checked={form.videoMode === 'link'} onChange={() => set({ videoMode: 'link' })} /> Link (YouTube, Facebook…)</label>
+              <label className="flex items-center gap-2"><input type="radio" checked={form.videoMode === 'upload'} onChange={() => set({ videoMode: 'upload' })} /> Upload file</label>
+            </div>
+            {form.videoMode === 'link'
+              ? <input className="input-field" placeholder="https://youtube.com/…" value={form.videoUrl} onChange={e => set({ videoUrl: e.target.value })} />
+              : <><input type="file" accept="video/*" className="block text-sm text-slate-300" onChange={e => set({ videoFile: e.target.files?.[0] || null })} />
+                  <p className="text-[11px] text-slate-500">Max {MAX_VIDEO_MB} MB. For longer videos, upload to YouTube and use a link.</p></>}
+          </div>
+        )}
+
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Members can see it for</label>
+            <select className="input-field" value={form.duration} onChange={e => set({ duration: e.target.value })}>
+              {DURATIONS.map(d => <option key={d.key} value={d.key}>{d.label}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Start showing</label>
+            <input type="date" className="input-field" value={form.startDate} onChange={e => set({ startDate: e.target.value })} title="Leave empty to show it now" />
+          </div>
+        </div>
+        {form.duration === 'date' && (
+          <div>
+            <label className="block text-xs text-slate-400 mb-1">Last day members can see it</label>
+            <input type="date" className="input-field" value={form.untilDate} onChange={e => set({ untilDate: e.target.value })} />
+          </div>
+        )}
+        <p className="text-[11px] text-slate-500">Only logged-in, active members see updates. Leave "Start showing" empty to publish now.</p>
+
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        <button className="btn-primary w-full" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> {progress || 'Publishing…'}</> : <><Send size={16} /> Publish update</>}</button>
+      </form>
+
+      <div className="glass-card p-4">
+        <p className="text-white font-semibold mb-3">Posted updates</p>
+        {items.length === 0 ? <p className="text-sm text-slate-500">No updates yet.</p> : (
+          <div className="space-y-2">
+            {items.map(n => {
+              const st = newsStatus(n)
+              return (
+                <div key={n.id} className="p-3 rounded-xl bg-white/5 flex gap-3">
+                  {n.images?.[0]?.url ? <img src={n.images[0].url} alt="" className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                    : <div className="w-14 h-14 rounded-lg bg-white/10 flex items-center justify-center text-slate-400 flex-shrink-0"><Megaphone size={18} /></div>}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <p className="text-sm text-white font-medium truncate">{n.title}</p>
+                      <span className={st === 'live' ? 'badge-green' : st === 'scheduled' ? 'badge-blue' : 'badge-gray'}>{st === 'live' ? 'Live' : st === 'scheduled' ? 'Scheduled' : 'Ended'}</span>
+                      <span className="text-[11px] text-slate-500">{n.mediaType === 'images' ? `${n.images?.length || 0} photo(s)` : n.mediaType}</span>
+                    </div>
+                    <p className="text-xs text-slate-400 mt-1 flex items-center gap-1"><Clock size={12} /> {fmt(n.visibleFrom)} → {fmt(n.visibleUntil)}</p>
+                    <div className="flex gap-1.5 mt-2 flex-wrap">
+                      {st !== 'expired' && <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => act(() => updateNews(n.id, { visibleUntil: new Date().toISOString() }))}><Square size={12} /> End now</button>}
+                      <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => act(() => {
+                        const base = n.visibleUntil && new Date(n.visibleUntil) > new Date() ? new Date(n.visibleUntil) : new Date()
+                        return updateNews(n.id, { visibleUntil: new Date(base.getTime() + 7 * 864e5).toISOString() })
+                      })}><Plus size={12} /> 7 days</button>
+                      {n.visibleUntil && <button className="btn-secondary !px-2.5 !py-1 text-xs" onClick={() => act(() => updateNews(n.id, { visibleUntil: null }))}>No end date</button>}
+                      <button className="btn-danger !px-2.5 !py-1 text-xs" onClick={() => setDeleting(n)}><Trash2 size={12} /> Delete</button>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        )}
+      </div>
+
+      <Modal isOpen={!!deleting} onClose={() => setDeleting(null)} title="Delete update" size="sm">
+        <p className="text-sm text-slate-300">Delete “{deleting?.title}” and its photos or video? Members will no longer see it.</p>
+        <div className="flex justify-end gap-2 mt-4">
+          <button className="btn-secondary" onClick={() => setDeleting(null)}>Cancel</button>
+          <button className="btn-danger" onClick={() => { const n = deleting; setDeleting(null); act(() => deleteNews(n)) }}><Trash2 size={15} /> Delete</button>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
 function LogTab({ actions }) {
   return (
     <div className="glass-card overflow-hidden">
@@ -632,6 +807,7 @@ export default function MemberPortalAdmin() {
     { key: 'applications', label: 'Sign-ups', icon: UserCheck, count: pending },
     { key: 'members', label: 'Members & codes', icon: KeyRound },
     { key: 'chat', label: 'Chat', icon: MessageCircle, count: unreadChats },
+    { key: 'news', label: 'News', icon: Megaphone },
     { key: 'website', label: 'Website', icon: Globe },
     { key: 'log', label: 'Action log', icon: History },
   ]
@@ -641,7 +817,7 @@ export default function MemberPortalAdmin() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Members Portal</h1>
-          <p className="text-slate-400 text-sm mt-1">Approve sign-ups, manage member codes, chat with members and update the public website.</p>
+          <p className="text-slate-400 text-sm mt-1">Approve sign-ups, manage member codes, chat with members, post news and update the public website.</p>
         </div>
         <div className="flex gap-2">
           <a href="/" target="_blank" rel="noreferrer" className="btn-secondary"><Globe size={16} /> View website</a>
@@ -662,6 +838,7 @@ export default function MemberPortalAdmin() {
       {tab === 'applications' && <ApplicationsTab apps={apps} accounts={accounts} reload={reload} />}
       {tab === 'members' && <MembersTab accounts={accounts} apps={apps} reload={reload} />}
       {tab === 'chat' && <ChatTab accounts={accounts} onUnread={setUnreadChats} />}
+      {tab === 'news' && <NewsTab />}
       {tab === 'website' && <WebsiteTab />}
       {tab === 'log' && <LogTab actions={actions} />}
     </div>

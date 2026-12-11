@@ -8,9 +8,11 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O, 1/I
 function fail(error, fallback) {
   if (!error) return
   const missing = error.code === 'PGRST205' || /schema cache|does not exist/i.test(error.message || '')
-  throw new Error(missing
-    ? 'The member portal is not set up yet. The admin needs to run supabase/member_portal_schema.sql in Supabase.'
-    : (error.message || fallback))
+  if (missing) {
+    console.warn('[member portal] Supabase table missing: run supabase/member_portal_schema.sql', error)
+    throw new Error('This service is temporarily unavailable. Please try again later.')
+  }
+  throw new Error(error.message || fallback)
 }
 
 export function phoneKey(phone) {

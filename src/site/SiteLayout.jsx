@@ -1,21 +1,22 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Outlet } from 'react-router-dom'
-import { Home, ShoppingBasket, MessageCircle, LogIn, UserRound } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Home, ShoppingBasket, MessageCircle, LogIn, UserRound, Menu, X } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { findAccountByCode, countUnreadForMember, subscribeChat } from './memberApi'
-import { SACCO_NAME, SACCO_BRANCH } from './siteContent'
+import { SACCO_NAME, SACCO_BRANCH, PRODUCTS } from './siteContent'
 import './site.css'
 
 export default function SiteLayout() {
   const { member, logout } = useMemberSession()
   const [unread, setUnread] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const { pathname } = useLocation()
+  useEffect(() => { setMenuOpen(false) }, [pathname])
 
   useEffect(() => {
-    const previous = document.title
-    document.title = "JB's Team 100 Modern Farmers SACCO"
     // White behind the site (also on mobile overscroll); 'important' beats the admin light theme rule
     document.body.style.setProperty('background-color', '#ffffff', 'important')
-    return () => { document.title = previous; document.body.style.removeProperty('background-color') }
+    return () => { document.body.style.removeProperty('background-color') }
   }, [])
 
   // Re-check the member's access every visit: a deactivated or deleted account is signed out.
@@ -39,6 +40,15 @@ export default function SiteLayout() {
     return () => { unsub(); clearInterval(t) }
   }, [member?.memberId])
 
+  const pages = [
+    { to: '/about', label: 'About' },
+    { to: '/products', label: 'Products' },
+    { to: '/membership', label: 'Membership' },
+    { to: '/gallery', label: 'Gallery' },
+    ...(member ? [{ to: '/news', label: 'News' }] : []),
+    { to: '/contact', label: 'Contact' },
+  ]
+
   const items = [
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/products', label: 'Farm products', icon: ShoppingBasket },
@@ -50,17 +60,53 @@ export default function SiteLayout() {
 
   return (
     <div className="jbs-site">
-      <div className="s-topbar">
+      <header className="s-topbar">
         <div className="s-wrap s-topbar-inner">
-          <img src="/site/jbs-emblem.png" alt="JB's Team 100 logo" />
-          <div>
-            <div className="s-brand-name">{SACCO_NAME}</div>
-            <div className="s-brand-sub">Modern Farmers SACCO · {SACCO_BRANCH}</div>
-          </div>
+          <Link to="/" className="flex items-center gap-2.5" style={{ textDecoration: 'none' }} aria-label="JB's Team 100 home">
+            <img src="/site/jbs-emblem.png" alt="JB's Team 100 Modern Farmers SACCO logo" width="42" height="42" />
+            <div>
+              <div className="s-brand-name">{SACCO_NAME}</div>
+              <div className="s-brand-sub">Modern Farmers SACCO · {SACCO_BRANCH}</div>
+            </div>
+          </Link>
+          <nav className="s-toplinks" aria-label="Site">
+            {pages.map(p => <NavLink key={p.to} to={p.to} className={({ isActive }) => `s-toplink ${isActive ? 'active' : ''}`}>{p.label}</NavLink>)}
+          </nav>
+          <button className="s-menubtn" onClick={() => setMenuOpen(o => !o)} aria-label="Menu" aria-expanded={menuOpen}>
+            {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          </button>
         </div>
-      </div>
+        {menuOpen && (
+          <nav className="s-mobilemenu" aria-label="Site menu">
+            {pages.map(p => <NavLink key={p.to} to={p.to} className={({ isActive }) => `s-mobilelink ${isActive ? 'active' : ''}`}>{p.label}</NavLink>)}
+          </nav>
+        )}
+      </header>
 
-      <Outlet />
+      <main className="s-main">
+        <Outlet />
+      </main>
+
+      {pathname !== '/chat' && <footer className="s-footer">
+        <div className="s-wrap">
+          <div className="flex items-center gap-2.5">
+            <img src="/site/jbs-emblem.png" alt="" width="36" height="36" />
+            <div>
+              <div className="s-brand-name" style={{ fontSize: 15 }}>{SACCO_NAME}</div>
+              <div className="s-brand-sub">Modern Farmers SACCO · {SACCO_BRANCH}</div>
+            </div>
+          </div>
+          <nav className="s-footer-links" aria-label="Footer">
+            <Link to="/about">About us</Link>
+            <Link to="/products">Farm products</Link>
+            {PRODUCTS.map(p => <Link key={p.key} to={`/products/${p.key}`}>{p.name}</Link>)}
+            <Link to="/membership">Become a member</Link>
+            <Link to="/gallery">Videos & photos</Link>
+            <Link to="/contact">Contact us</Link>
+          </nav>
+          <div className="s-muted" style={{ fontSize: 12, marginTop: 14 }}>© {new Date().getFullYear()} {SACCO_NAME}. Kampala, Uganda.</div>
+        </div>
+      </footer>}
 
       <nav className="s-bottomnav" aria-label="Main">
         <div className="s-bottomnav-inner">

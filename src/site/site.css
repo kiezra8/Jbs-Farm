@@ -50,6 +50,20 @@
   border-bottom: 1px solid var(--s-line);
 }
 .jbs-site .s-topbar-inner { display: flex; align-items: center; gap: 10px; height: 60px; }
+.jbs-site .s-toplinks { margin-left: auto; display: none; gap: 2px; }
+@media (min-width: 900px) { .jbs-site .s-toplinks { display: flex; } .jbs-site .s-menubtn { display: none !important; } }
+.jbs-site .s-toplink { padding: 8px 12px; border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none; color: var(--s-muted) !important; }
+.jbs-site .s-toplink:hover { background: #f4f6f3; color: var(--s-ink) !important; }
+.jbs-site .s-toplink.active { color: var(--s-green-700) !important; background: var(--s-green-100); }
+.jbs-site .s-menubtn { margin-left: auto; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 12px; border: 1px solid var(--s-line); background: #fff; cursor: pointer; color: var(--s-ink) !important; }
+.jbs-site .s-mobilemenu { display: grid; padding: 6px 16px 12px; border-top: 1px solid var(--s-line); background: #fff; }
+.jbs-site .s-mobilelink { padding: 12px 6px; font-size: 15.5px; font-weight: 600; text-decoration: none; border-bottom: 1px solid #f1f3f0; color: var(--s-ink) !important; }
+.jbs-site .s-mobilelink.active { color: var(--s-green-700) !important; }
+.jbs-site main.s-main { background: #ffffff !important; display: block; }
+.jbs-site .s-footer { margin-top: 32px; padding: 26px 0 20px; border-top: 1px solid var(--s-line); background: #ffffff; }
+.jbs-site .s-footer-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 16px; }
+.jbs-site .s-footer-links a { font-size: 13.5px; font-weight: 500; text-decoration: none; color: var(--s-muted) !important; }
+.jbs-site .s-footer-links a:hover { color: var(--s-green-700) !important; }
 .jbs-site .s-topbar img { width: 42px; height: 42px; object-fit: contain; }
 .jbs-site .s-brand-name { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 17px; line-height: 1.1; color: var(--s-brown) !important; }
 .jbs-site .s-brand-sub  { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--s-green-700) !important; }

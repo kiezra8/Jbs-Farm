@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, PlayCircle, Images, CalendarDays, UserPlus, KeyRound } from 'lucide-react'
+import { ChevronLeft, ChevronRight, PlayCircle, Images, CalendarDays, Megaphone } from 'lucide-react'
 import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES, DEFAULT_IMAGES } from './siteContent'
 import { listMedia, toEmbedUrl } from './memberApi'
 import { useMemberSession } from './useMemberSession'
+import { listActiveNews } from './newsApi'
 
 function Carousel({ slides }) {
   const [index, setIndex] = useState(0)
@@ -55,7 +56,7 @@ function Carousel({ slides }) {
   )
 }
 
-function MediaTabs() {
+export function MediaTabs() {
   const [tab, setTab] = useState('videos')
   const [media, setMedia] = useState([])
   useEffect(() => { listMedia().then(setMedia) }, [])
@@ -140,7 +141,7 @@ export function ProductGrid() {
   return (
     <div className="s-products">
       {PRODUCTS.map(p => (
-        <Link key={p.key} to={`/products#${p.key}`} className="s-product" style={{ textDecoration: 'none' }}>
+        <Link key={p.key} to={`/products/${p.key}`} className="s-product" style={{ textDecoration: 'none' }}>
           <div className="s-product-card"><img src={p.image} alt={p.name} loading="lazy" /></div>
           <div className="s-product-name">{p.name}</div>
           <div className="s-product-text">{p.short}</div>
@@ -150,32 +151,48 @@ export function ProductGrid() {
   )
 }
 
+function LatestNews() {
+  const [items, setItems] = useState(null)
+  useEffect(() => { listActiveNews().then(n => setItems(n.slice(0, 2))).catch(() => setItems([])) }, [])
+  if (!items || items.length === 0) return null
+  return (
+    <div className="s-section">
+      <div className="s-section-head">
+        <div>
+          <div className="s-kicker">For members</div>
+          <h2 className="s-h2">SACCO news & updates</h2>
+        </div>
+        <Link to="/news" className="s-link">See all</Link>
+      </div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {items.map(n => (
+          <Link key={n.id} to="/news" className="s-card" style={{ padding: 14, display: 'flex', gap: 12, textDecoration: 'none' }}>
+            {n.images?.[0]?.url
+              ? <img src={n.images[0].url} alt="" style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
+              : <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--s-brown-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Megaphone size={20} className="s-brown" /></div>}
+            <div style={{ minWidth: 0 }}>
+              <div className="s-ink" style={{ fontWeight: 700 }}>{n.title}</div>
+              <div className="s-muted" style={{ fontSize: 13, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{n.body || (n.mediaType === 'video' ? 'New video' : 'New photos')}</div>
+            </div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 export default function Home() {
   const { member } = useMemberSession()
   return (
     <div className="s-wrap" style={{ paddingTop: 16, paddingBottom: 24 }}>
+      <h1 className="sr-only">JB's Team 100 Modern Farmers SACCO — Kampala Branch</h1>
       <Carousel slides={CAROUSEL_SLIDES} />
-
-      <div className="s-section s-card" style={{ padding: 18 }}>
-        <div className="s-kicker">Welcome</div>
-        <div className="s-h2" style={{ marginTop: 4 }}>Farmers saving, investing and growing together</div>
-        <p className="s-muted" style={{ fontSize: 14.5, marginTop: 6, lineHeight: 1.55 }}>
-          JB's Team 100 Modern Farmers SACCO helps members save every month, own shares, and invest in dairy
-          farming through our investment club — while the farm supplies fresh milk, yoghurt, manure and feeds.
-        </p>
-        {!member && (
-          <div className="flex flex-wrap gap-2" style={{ marginTop: 14 }}>
-            <Link to="/account?view=signup" className="s-btn s-btn-primary"><UserPlus size={17} /> Become a member</Link>
-            <Link to="/account?view=code" className="s-btn s-btn-ghost"><KeyRound size={17} /> I have a member code</Link>
-          </div>
-        )}
-      </div>
 
       <div className="s-section">
         <div className="s-section-head">
           <div>
             <div className="s-kicker">From our farm</div>
-            <div className="s-h2">Farm products</div>
+            <h2 className="s-h2">Farm products</h2>
           </div>
           <Link to="/products" className="s-link">See all</Link>
         </div>
@@ -186,11 +203,14 @@ export default function Home() {
         <div className="s-section-head">
           <div>
             <div className="s-kicker">Life at the SACCO</div>
-            <div className="s-h2">Videos, images & activities</div>
+            <h2 className="s-h2">Videos, images & activities</h2>
           </div>
+          <Link to="/gallery" className="s-link">See all</Link>
         </div>
         <MediaTabs />
       </div>
+
+      {member && <LatestNews />}
     </div>
   )
 }

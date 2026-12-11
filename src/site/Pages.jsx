@@ -1,0 +1,226 @@
+import { useEffect } from 'react'
+import { Link, Navigate, useParams } from 'react-router-dom'
+import { CheckCircle2, UserPlus, KeyRound, MapPin, Phone, Mail, Clock, MessageCircle, ChevronRight, Sprout, Wallet, PieChart, ShoppingBasket } from 'lucide-react'
+import { ABOUT, MEMBERSHIP, CONTACT, PRODUCTS, productBySlug } from './siteContent'
+import { MediaTabs, ProductGrid } from './Home'
+import { useMemberSession } from './useMemberSession'
+
+function useTop() { useEffect(() => { window.scrollTo(0, 0) }, []) }
+
+function PageHead({ kicker, title, children }) {
+  return (
+    <div>
+      {kicker && <div className="s-kicker">{kicker}</div>}
+      <h1 className="s-h2" style={{ fontSize: 28, marginTop: 2 }}>{title}</h1>
+      {children && <p className="s-muted" style={{ fontSize: 15, marginTop: 6, lineHeight: 1.6, maxWidth: 720 }}>{children}</p>}
+    </div>
+  )
+}
+
+function Breadcrumb({ items }) {
+  return (
+    <nav aria-label="Breadcrumb" className="s-muted" style={{ fontSize: 12.5, marginBottom: 10, display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}>
+      {items.map(([label, to], i) => (
+        <span key={to} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {i > 0 && <ChevronRight size={12} />}
+          {i < items.length - 1 ? <Link to={to} className="s-link" style={{ fontSize: 12.5 }}>{label}</Link> : <span>{label}</span>}
+        </span>
+      ))}
+    </nav>
+  )
+}
+
+function JoinBanner() {
+  const { member } = useMemberSession()
+  if (member) return null
+  return (
+    <div className="s-hero" style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', gap: 14, alignItems: 'center' }}>
+      <div style={{ flex: 1, minWidth: 220 }}>
+        <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 20 }}>Grow with us</div>
+        <div className="s-hero-muted" style={{ fontSize: 14, marginTop: 2 }}>Save, own shares and invest in dairy farming with fellow farmers.</div>
+      </div>
+      <Link to="/account?view=signup" className="s-btn" style={{ background: '#fff', color: 'var(--s-green-900)' }}><UserPlus size={17} /> Become a member</Link>
+    </div>
+  )
+}
+
+const pillarIcons = [Wallet, PieChart, Sprout, ShoppingBasket]
+
+export function About() {
+  useTop()
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
+      <PageHead kicker="Who we are" title="About JB's Team 100 Modern Farmers SACCO">{ABOUT.intro}</PageHead>
+      <img src="/site/jbs-team-100.jpg" alt="JB's Team 100 Modern Farmers SACCO, Kampala Branch logo" className="s-card"
+        style={{ width: '100%', maxWidth: 560, marginTop: 20, padding: 12, display: 'block' }} />
+      <h2 className="s-h2" style={{ marginTop: 28 }}>What we do</h2>
+      <div className="grid gap-3 md:grid-cols-2" style={{ marginTop: 12 }}>
+        {ABOUT.pillars.map((p, i) => {
+          const Icon = pillarIcons[i % pillarIcons.length]
+          return (
+            <div key={p.title} className="s-card" style={{ padding: 16, display: 'flex', gap: 12 }}>
+              <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon size={20} className="s-green" /></div>
+              <div>
+                <h3 className="s-ink" style={{ fontWeight: 700, fontSize: 16 }}>{p.title}</h3>
+                <p className="s-muted" style={{ fontSize: 14, marginTop: 3, lineHeight: 1.5 }}>{p.text}</p>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+      <div className="flex flex-wrap gap-2" style={{ marginTop: 18 }}>
+        <Link to="/products" className="s-btn s-btn-ghost">See our farm products</Link>
+        <Link to="/membership" className="s-btn s-btn-ghost">How to join</Link>
+      </div>
+      <JoinBanner />
+    </div>
+  )
+}
+
+export function ProductsIndex() {
+  useTop()
+  const { member } = useMemberSession()
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
+      <PageHead kicker="From our farm" title="Farm products">
+        Produced on the SACCO farm. Tap a product to learn more and find out how to order.
+      </PageHead>
+      <div style={{ marginTop: 18 }}><ProductGrid /></div>
+      <div className="s-card" style={{ marginTop: 24, padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <div className="s-ink" style={{ fontWeight: 700 }}>Want to order?</div>
+          <div className="s-muted" style={{ fontSize: 13.5 }}>{member ? 'Send us a message with what you need.' : 'Members can order in the app chat. Everyone else can reach us through the contact page.'}</div>
+        </div>
+        <Link to={member ? '/chat' : '/contact'} className="s-btn s-btn-primary"><MessageCircle size={17} /> {member ? 'Open chat' : 'Contact us'}</Link>
+      </div>
+    </div>
+  )
+}
+
+export function ProductDetail() {
+  const { slug } = useParams()
+  const p = productBySlug(slug)
+  const { member } = useMemberSession()
+  useEffect(() => { window.scrollTo(0, 0) }, [slug])
+  if (!p) return <Navigate to="/products" replace />
+  const others = PRODUCTS.filter(x => x.key !== p.key)
+  return (
+    <div className="s-wrap" style={{ paddingTop: 18, paddingBottom: 28 }}>
+      <Breadcrumb items={[['Home', '/'], ['Farm products', '/products'], [p.name, `/products/${p.key}`]]} />
+      <div className="grid gap-6 md:grid-cols-2 items-start">
+        <div className="s-product-card" style={{ aspectRatio: '4 / 3' }}><img src={p.image} alt={`${p.name} from JB's Team 100 SACCO farm`} /></div>
+        <div>
+          <div className="s-kicker">Farm product</div>
+          <h1 className="s-h2" style={{ fontSize: 30, marginTop: 2 }}>{p.name}</h1>
+          <p className="s-ink" style={{ fontSize: 16, marginTop: 6, fontWeight: 500 }}>{p.description}</p>
+          {p.details.map((t, i) => <p key={i} className="s-muted" style={{ fontSize: 14.5, marginTop: 10, lineHeight: 1.6 }}>{t}</p>)}
+          <h2 className="s-ink" style={{ fontWeight: 700, fontSize: 16, marginTop: 18 }}>Good for</h2>
+          <ul style={{ marginTop: 8, padding: 0, listStyle: 'none' }}>
+            {p.uses.map(u => <li key={u} className="s-ink flex items-center gap-2" style={{ fontSize: 14.5, marginTop: 6 }}><CheckCircle2 size={17} className="s-green" /> {u}</li>)}
+          </ul>
+          <Link to={member ? '/chat' : '/contact'} className="s-btn s-btn-primary" style={{ marginTop: 18 }}>
+            <MessageCircle size={17} /> {member ? `Order ${p.name.toLowerCase()} in chat` : `Ask about ${p.name.toLowerCase()}`}
+          </Link>
+        </div>
+      </div>
+      <h2 className="s-h2" style={{ marginTop: 32, fontSize: 20 }}>Other products</h2>
+      <div className="grid grid-cols-3 gap-3" style={{ marginTop: 12 }}>
+        {others.map(o => (
+          <Link key={o.key} to={`/products/${o.key}`} className="s-product" style={{ textDecoration: 'none' }}>
+            <div className="s-product-card" style={{ aspectRatio: '1 / 1' }}><img src={o.image} alt={o.name} loading="lazy" /></div>
+            <div className="s-product-name" style={{ fontSize: 15 }}>{o.name}</div>
+          </Link>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function Membership() {
+  useTop()
+  const { member } = useMemberSession()
+  const List = ({ items }) => (
+    <ul style={{ padding: 0, listStyle: 'none', marginTop: 8 }}>
+      {items.map(t => <li key={t} className="s-ink flex gap-2" style={{ fontSize: 14.5, marginTop: 8 }}><CheckCircle2 size={18} className="s-green" style={{ flexShrink: 0, marginTop: 1 }} /> {t}</li>)}
+    </ul>
+  )
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
+      <PageHead kicker="Membership" title="Become a member">
+        Join the SACCO to save every month, own shares, invest in dairy cows through the investment club and follow your account on your phone.
+      </PageHead>
+      <div className="grid gap-3 md:grid-cols-2" style={{ marginTop: 20 }}>
+        <div className="s-card" style={{ padding: 18 }}><h2 className="s-ink" style={{ fontWeight: 800, fontSize: 18 }}>Why join</h2><List items={MEMBERSHIP.benefits} /></div>
+        <div className="s-card" style={{ padding: 18 }}><h2 className="s-ink" style={{ fontWeight: 800, fontSize: 18 }}>What you need</h2><List items={MEMBERSHIP.requirements} /></div>
+      </div>
+      <div className="s-card" style={{ padding: 18, marginTop: 12 }}>
+        <h2 className="s-ink" style={{ fontWeight: 800, fontSize: 18 }}>How it works</h2>
+        <ol style={{ padding: 0, listStyle: 'none', marginTop: 10 }}>
+          {MEMBERSHIP.steps.map((t, i) => (
+            <li key={t} className="flex gap-3 items-center" style={{ marginTop: 10 }}>
+              <span style={{ width: 30, height: 30, borderRadius: 99, background: 'var(--s-green-700)', color: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
+              <span className="s-ink" style={{ fontSize: 14.5 }}>{t}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+      {!member && (
+        <div className="flex flex-wrap gap-2" style={{ marginTop: 18 }}>
+          <Link to="/account?view=signup" className="s-btn s-btn-primary"><UserPlus size={17} /> Sign up now</Link>
+          <Link to="/account?view=code" className="s-btn s-btn-ghost"><KeyRound size={17} /> I already have a code</Link>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function Gallery() {
+  useTop()
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
+      <PageHead kicker="Life at the SACCO" title="Videos, photos & activities">
+        See what happens on the farm and in the SACCO.
+      </PageHead>
+      <div style={{ marginTop: 18 }}><MediaTabs /></div>
+      <JoinBanner />
+    </div>
+  )
+}
+
+export function Contact() {
+  useTop()
+  const { member } = useMemberSession()
+  const rows = [
+    CONTACT.location && { icon: MapPin, label: 'Location', value: `Kampala Branch — ${CONTACT.location}` },
+    CONTACT.phone && { icon: Phone, label: 'Phone', value: CONTACT.phone, href: `tel:${CONTACT.phone.replace(/\s/g, '')}` },
+    CONTACT.whatsapp && { icon: MessageCircle, label: 'WhatsApp', value: `+${CONTACT.whatsapp}`, href: `https://wa.me/${CONTACT.whatsapp}` },
+    CONTACT.email && { icon: Mail, label: 'Email', value: CONTACT.email, href: `mailto:${CONTACT.email}` },
+    CONTACT.hours && { icon: Clock, label: 'Opening hours', value: CONTACT.hours },
+  ].filter(Boolean)
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
+      <PageHead kicker="Get in touch" title="Contact us">
+        Ask about membership, savings and shares, or order milk, yoghurt, manure and feeds from our farm.
+      </PageHead>
+      <div className="s-card" style={{ padding: 6, marginTop: 18, maxWidth: 560 }}>
+        {rows.map(({ icon: Icon, label, value, href }) => (
+          <div key={label} className="flex gap-3 items-center" style={{ padding: 12 }}>
+            <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Icon size={18} className="s-green" /></div>
+            <div>
+              <div className="s-muted" style={{ fontSize: 12 }}>{label}</div>
+              {href ? <a href={href} className="s-link" style={{ fontSize: 15 }}>{value}</a> : <div className="s-ink" style={{ fontSize: 15 }}>{value}</div>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="s-card" style={{ marginTop: 12, padding: 16, maxWidth: 560, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: 200 }}>
+          <div className="s-ink" style={{ fontWeight: 700 }}>{member ? 'Message us in the app' : 'Already a member?'}</div>
+          <div className="s-muted" style={{ fontSize: 13.5 }}>{member ? 'Our team replies in the chat.' : 'Log in with your member code to chat with us directly.'}</div>
+        </div>
+        <Link to={member ? '/chat' : '/account?view=code'} className="s-btn s-btn-primary"><MessageCircle size={17} /> {member ? 'Open chat' : 'Log in'}</Link>
+      </div>
+      <JoinBanner />
+    </div>
+  )
+}
