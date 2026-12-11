@@ -3,15 +3,15 @@
 // text copy of the page content, so search engines see each page without running
 // JavaScript. Also writes sitemap.xml and robots.txt.
 //
-// Set the live address once, in .env:  VITE_SITE_URL=https://your-domain
+// The live address comes from SITE_URL in src/site/seo.js (override with VITE_SITE_URL in .env).
 import fs from 'fs'
 import path from 'path'
-import { SEO_PAGES, SITE_NAME, DEFAULT_IMAGE, organizationJsonLd, breadcrumbJsonLd } from '../src/site/seo.js'
+import { SEO_PAGES, SITE_NAME, SITE_URL as LIVE_URL, DEFAULT_IMAGE, organizationJsonLd, breadcrumbJsonLd } from '../src/site/seo.js'
 
 const root = path.resolve('dist')
 const envFile = fs.existsSync('.env') ? fs.readFileSync('.env', 'utf8') : ''
 const fromEnv = (envFile.match(/^VITE_SITE_URL\s*=\s*(.+)$/m) || [])[1]
-const SITE_URL = (process.env.SITE_URL || process.env.VITE_SITE_URL || fromEnv || '').trim().replace(/\/+$/, '')
+const SITE_URL = (process.env.SITE_URL || process.env.VITE_SITE_URL || fromEnv || LIVE_URL || '').trim().replace(/\/+$/, '')
 
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 const abs = (u) => (u.startsWith('http') ? u : `${SITE_URL}${u}`)

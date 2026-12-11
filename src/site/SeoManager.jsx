@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-import { seoForPath, organizationJsonLd, breadcrumbJsonLd, DEFAULT_IMAGE, SITE_NAME } from './seo'
+import { seoForPath, organizationJsonLd, breadcrumbJsonLd, DEFAULT_IMAGE, SITE_NAME, SITE_URL as LIVE_URL } from './seo'
 
-const SITE_URL = (import.meta.env.VITE_SITE_URL || '').replace(/\/+$/, '')
+const SITE_URL = (import.meta.env.VITE_SITE_URL || LIVE_URL).replace(/\/+$/, '')
 
 function setMeta(attr, key, content) {
   let el = document.head.querySelector(`meta[${attr}="${key}"]`)
@@ -25,7 +25,7 @@ function setJsonLd(data) {
 export default function SeoManager() {
   const { pathname } = useLocation()
   useEffect(() => {
-    const base = SITE_URL || window.location.origin
+    const base = SITE_URL
     const page = seoForPath(pathname)
     const url = `${base}${page.path === '/' ? '/' : page.path}`
     const image = (page.image || DEFAULT_IMAGE).startsWith('http') ? (page.image || DEFAULT_IMAGE) : `${base}${page.image || DEFAULT_IMAGE}`

@@ -2,6 +2,8 @@
 // used both in the browser (useSeo) and by scripts/seo-pages.mjs at build time.
 import { PRODUCTS, CAROUSEL_SLIDES, ABOUT, CONTACT } from './siteContent.js'
 
+// The live website address (no trailing slash). Used for canonical links, the sitemap and share previews.
+export const SITE_URL = 'https://jbsteam100mfsacco.com'
 export const SITE_NAME = "JB's Team 100 Modern Farmers SACCO"
 export const DEFAULT_IMAGE = '/site/og-image.jpg'
 
