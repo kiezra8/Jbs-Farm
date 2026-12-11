@@ -101,7 +101,7 @@ export default function SiteLayout() {
             <Link to="/products">Farm products</Link>
             {PRODUCTS.map(p => <Link key={p.key} to={`/products/${p.key}`}>{p.name}</Link>)}
             <Link to="/membership">Become a member</Link>
-            <Link to="/gallery">Videos & photos</Link>
+            <Link to="/gallery">Life at the SACCO</Link>
             <Link to="/contact">Contact us</Link>
           </nav>
           <div className="s-muted" style={{ fontSize: 12, marginTop: 14 }}>© {new Date().getFullYear()} {SACCO_NAME}. Kampala, Uganda.</div>

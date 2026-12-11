@@ -104,7 +104,8 @@ DO $$
 DECLARE
   tbl text;
 BEGIN
-  FOR tbl IN SELECT unnest(ARRAY['memberApplications', 'memberAccounts', 'memberActions', 'chatMessages', 'savingsGoals', 'siteMedia'])
+  -- siteMedia is admin-write only: its policies are in site_content_schema.sql
+  FOR tbl IN SELECT unnest(ARRAY['memberApplications', 'memberAccounts', 'memberActions', 'chatMessages', 'savingsGoals'])
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('DROP POLICY IF EXISTS %I ON %I', 'allow_all_' || tbl, tbl);

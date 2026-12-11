@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   UserCheck, UserX, KeyRound, Ban, RotateCcw, Trash2, MessageCircle, Globe, History, Search,
-  Copy, Send, Loader2, Eye, Plus, RefreshCw, AlertTriangle, Phone, Megaphone, Clock, Square,
+  Copy, Send, Loader2, Eye, Plus, RefreshCw, AlertTriangle, Phone, Megaphone, Clock, Square, Users,
 } from 'lucide-react'
 import Modal from '../../components/ui/Modal'
 import { useSaccoStore, findMatchingMember, cleanName } from '../../store/useSaccoStore'
@@ -10,9 +10,9 @@ import { upsertSaccoRecord } from '../../services/supabaseSyncEngine'
 import {
   listApplications, updateApplication, listAccounts, createAccount, updateAccount, deleteAccountForMember,
   logAction, listActions, listMessages, sendMessage, markChatRead, subscribeChat,
-  listMedia, addMedia, deleteMedia, generateAccessCode,
+  generateAccessCode,
 } from '../../site/memberApi'
-import { compressImage } from '../../site/imageUtils'
+import { listSiteMedia, addSiteMedia, updateSiteMedia, deleteSiteMedia, listLeaders, saveLeader, MAX_VIDEO_MB as MEDIA_MAX_VIDEO_MB } from '../../site/contentApi'
 import { listAllNews, createNews, updateNews, deleteNews, newsStatus, MAX_IMAGES, MAX_VIDEO_MB } from '../../site/newsApi'
 
 const fmtDate = (iso) => iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'
@@ -503,74 +503,226 @@ function ChatTab({ accounts, onUnread }) {
   )
 }
 
-// ─── Tab: Website content ────────────────────────────────────────────────────
-function WebsiteTab() {
-  const [items, setItems] = useState([])
-  const [form, setForm] = useState({ type: 'video', title: '', description: '', url: '', eventDate: '' })
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const load = () => listMedia().then(setItems)
-  useEffect(() => { load() }, [])
+// ─── Tab: Life at the SACCO (videos, photos, activities on the website) ─────
+function PreviewGrid({ files }) {
+  const [urls, setUrls] = useState([])
+  useEffect(() => {
+    const u = files.map(f => URL.createObjectURL(f))
+    setUrls(u)
+    return () => u.forEach(x => URL.revokeObjectURL(x))
+  }, [files])
+  if (!urls.length) return null
+  return <div className="grid grid-cols-3 gap-2 mt-2">{urls.map(u => <img key={u} src={u} alt="" className="w-full aspect-square object-cover rounded-lg" />)}</div>
+}
 
-  const pickImage = async (e) => {
-    const f = e.target.files?.[0]; e.target.value = ''
-    if (!f) return
-    try { setForm(s => ({ ...s, url: '' })); const url = await compressImage(f, 1200, 0.8); setForm(s => ({ ...s, url })) } catch (x) { setError(x.message) }
-  }
+function WebsiteTab() {
+  const blank = { type: 'image', title: '', description: '', eventDate: '', videoMode: 'link', videoUrl: '', videoFile: null, imageFiles: [] }
+  const [form, setForm] = useState(blank)
+  const [items, setItems] = useState([])
+  const [filter, setFilter] = useState('all')
+  const [busy, setBusy] = useState(false)
+  const [progress, setProgress] = useState('')
+  const [error, setError] = useState('')
+  const [editing, setEditing] = useState(null)
+  const [deleting, setDeleting] = useState(null)
+  const set = (patch) => setForm(f => ({ ...f, ...patch }))
+
+  const load = () => listSiteMedia().then(setItems).catch(e => setError(e.message))
+  useEffect(() => { load() }, [])
 
   const save = async (e) => {
     e.preventDefault()
     setError('')
-    if (!form.title.trim()) return setError('Add a title.')
-    if (form.type !== 'activity' && !form.url) return setError(form.type === 'video' ? 'Add the video link.' : 'Add a photo.')
-    setBusy(true)
     try {
-      await addMedia({ ...form, title: form.title.trim(), eventDate: form.eventDate || null })
-      setForm({ type: form.type, title: '', description: '', url: '', eventDate: '' })
+      if (!form.title.trim()) throw new Error('Add a title.')
+      if (form.type === 'image' && form.imageFiles.length === 0) throw new Error('Choose at least one photo.')
+      if (form.type === 'video' && form.videoMode === 'link' && !form.videoUrl.trim()) throw new Error('Paste the video link.')
+      if (form.type === 'video' && form.videoMode === 'upload' && !form.videoFile) throw new Error('Choose the video from your gallery.')
+      setBusy(true)
+      await addSiteMedia({
+        ...form,
+        videoUrl: form.videoMode === 'link' ? form.videoUrl : '',
+        videoFile: form.videoMode === 'upload' ? form.videoFile : null,
+      }, setProgress)
+      setForm({ ...blank, type: form.type })
       await load()
-    } catch (x) { setError(x.message) } finally { setBusy(false) }
+    } catch (x) { setError(x.message) } finally { setBusy(false); setProgress('') }
   }
 
+  const shown = items.filter(i => filter === 'all' || i.type === filter)
+  const typeLabel = { video: 'Video', image: 'Photo', activity: 'Activity' }
+
   return (
-    <div className="grid lg:grid-cols-[380px_1fr] gap-4">
+    <div className="grid lg:grid-cols-[400px_1fr] gap-4">
       <form onSubmit={save} className="glass-card p-4 space-y-3 h-fit">
-        <p className="text-white font-semibold">Add to the home page</p>
+        <p className="text-white font-semibold">Add to “Life at the SACCO”</p>
         <div className="flex gap-2">
-          {['video', 'image', 'activity'].map(t => (
-            <button type="button" key={t} onClick={() => setForm({ ...form, type: t, url: '' })} className={form.type === t ? 'btn-primary flex-1' : 'btn-secondary flex-1'}>{t.charAt(0).toUpperCase() + t.slice(1)}</button>
+          {[['image', 'Photos'], ['video', 'Video'], ['activity', 'Activity']].map(([k, l]) => (
+            <button type="button" key={k} onClick={() => set({ type: k, imageFiles: [], videoFile: null })} className={form.type === k ? 'btn-primary flex-1' : 'btn-secondary flex-1'}>{l}</button>
           ))}
         </div>
-        <input className="input-field" placeholder="Title" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
-        <textarea className="input-field" placeholder="Short description (optional)" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
-        {form.type === 'video' && <input className="input-field" placeholder="YouTube / Facebook / .mp4 link" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} />}
-        {form.type !== 'video' && (
+        <input className="input-field" placeholder={form.type === 'activity' ? 'Activity name, e.g. Farmer training day' : 'Title'} value={form.title} onChange={e => set({ title: e.target.value })} maxLength={140} />
+        <textarea className="input-field" placeholder="Short description (optional)" value={form.description} onChange={e => set({ description: e.target.value })} />
+
+        {form.type === 'image' && (
           <label className="block">
-            <span className="text-xs text-slate-400">{form.type === 'image' ? 'Photo' : 'Photo (optional)'}</span>
-            <input type="file" accept="image/*" onChange={pickImage} className="block text-sm text-slate-300 mt-1" />
-            {form.url && <img src={form.url} alt="" className="mt-2 rounded-xl max-h-40 object-cover" />}
+            <span className="text-xs text-slate-400">Photos from your gallery (you can pick several)</span>
+            <input type="file" accept="image/*" multiple className="block text-sm text-slate-300 mt-1"
+              onChange={e => { const files = [...e.target.files]; e.target.value = ''; set({ imageFiles: files }) }} />
+            <PreviewGrid files={form.imageFiles} />
           </label>
         )}
-        {form.type === 'activity' && <input type="date" className="input-field" value={form.eventDate} onChange={e => setForm({ ...form, eventDate: e.target.value })} />}
+
+        {form.type === 'video' && (
+          <div className="space-y-2">
+            <div className="flex gap-4 text-sm text-slate-300">
+              <label className="flex items-center gap-2"><input type="radio" checked={form.videoMode === 'link'} onChange={() => set({ videoMode: 'link' })} /> Link (YouTube, Facebook…)</label>
+              <label className="flex items-center gap-2"><input type="radio" checked={form.videoMode === 'upload'} onChange={() => set({ videoMode: 'upload' })} /> From gallery</label>
+            </div>
+            {form.videoMode === 'link'
+              ? <input className="input-field" placeholder="https://youtube.com/…" value={form.videoUrl} onChange={e => set({ videoUrl: e.target.value })} />
+              : <><input type="file" accept="video/*" className="block text-sm text-slate-300" onChange={e => set({ videoFile: e.target.files?.[0] || null })} />
+                  <p className="text-[11px] text-slate-500">Max {MEDIA_MAX_VIDEO_MB} MB. For longer videos, upload to YouTube and use a link.</p></>}
+          </div>
+        )}
+
+        {form.type === 'activity' && (
+          <>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Date (optional)</label>
+              <input type="date" className="input-field" value={form.eventDate} onChange={e => set({ eventDate: e.target.value })} />
+            </div>
+            <label className="block">
+              <span className="text-xs text-slate-400">Photo (optional)</span>
+              <input type="file" accept="image/*" className="block text-sm text-slate-300 mt-1"
+                onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; set({ imageFiles: f ? [f] : [] }) }} />
+              <PreviewGrid files={form.imageFiles} />
+            </label>
+          </>
+        )}
+
         {error && <p className="text-sm text-red-400">{error}</p>}
-        <button className="btn-primary w-full" disabled={busy}>{busy ? <Loader2 size={16} className="animate-spin" /> : <Plus size={16} />} Publish</button>
+        <button className="btn-primary w-full" disabled={busy}>{busy ? <><Loader2 size={16} className="animate-spin" /> {progress || 'Publishing…'}</> : <><Plus size={16} /> Publish to the website</>}</button>
       </form>
 
       <div className="glass-card p-4">
-        <p className="text-white font-semibold mb-3">On the website</p>
-        {items.length === 0 ? <p className="text-sm text-slate-500">Nothing added yet. The home page shows the built-in images and activities until you add your own.</p> : (
+        <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+          <p className="text-white font-semibold">On the website</p>
+          <div className="flex gap-1">
+            {[['all', 'All'], ['image', 'Photos'], ['video', 'Videos'], ['activity', 'Activities']].map(([k, l]) => (
+              <button key={k} onClick={() => setFilter(k)} className={filter === k ? 'btn-primary !px-2.5 !py-1 text-xs' : 'btn-secondary !px-2.5 !py-1 text-xs'}>{l}</button>
+            ))}
+          </div>
+        </div>
+        {shown.length === 0 ? <p className="text-sm text-slate-500">Nothing here yet. Until you add photos and activities, the website shows built-in ones.</p> : (
           <div className="space-y-2">
-            {items.map(i => (
+            {shown.map(i => (
               <div key={i.id} className="flex items-center gap-3 p-2 rounded-xl bg-white/5">
-                {i.type !== 'video' && i.url ? <img src={i.url} alt="" className="w-12 h-12 rounded-lg object-cover" /> : <div className="w-12 h-12 rounded-lg bg-white/10 flex items-center justify-center text-slate-400"><Globe size={18} /></div>}
+                {i.type !== 'video' && i.url ? <img src={i.url} alt="" className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
+                  : <div className="w-14 h-14 rounded-lg bg-white/10 flex items-center justify-center text-slate-400 flex-shrink-0"><Globe size={18} /></div>}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm text-white truncate">{i.title}</p>
-                  <p className="text-xs text-slate-500">{i.type}{i.eventDate ? ` · ${i.eventDate}` : ''}</p>
+                  <p className="text-xs text-slate-500">{typeLabel[i.type]}{i.eventDate ? ` · ${i.eventDate}` : ''} · added {fmtDate(i.createdAt)}</p>
                 </div>
-                <button className="btn-danger !px-2.5 !py-1.5" onClick={() => deleteMedia(i.id).then(load)} aria-label="Remove"><Trash2 size={14} /></button>
+                <button className="btn-secondary !px-2.5 !py-1.5 text-xs" onClick={() => setEditing({ ...i })}>Edit</button>
+                <button className="btn-danger !px-2.5 !py-1.5" onClick={() => setDeleting(i)} aria-label="Delete"><Trash2 size={14} /></button>
               </div>
             ))}
           </div>
         )}
+      </div>
+
+      <Modal isOpen={!!editing} onClose={() => setEditing(null)} title="Edit item" size="sm">
+        {editing && (
+          <div className="space-y-3">
+            <input className="input-field" value={editing.title} onChange={e => setEditing({ ...editing, title: e.target.value })} />
+            <textarea className="input-field" value={editing.description || ''} onChange={e => setEditing({ ...editing, description: e.target.value })} placeholder="Description" />
+            {editing.type === 'activity' && <input type="date" className="input-field" value={editing.eventDate || ''} onChange={e => setEditing({ ...editing, eventDate: e.target.value })} />}
+            <div className="flex justify-end gap-2">
+              <button className="btn-secondary" onClick={() => setEditing(null)}>Cancel</button>
+              <button className="btn-primary" disabled={!editing.title.trim()} onClick={async () => {
+                try {
+                  await updateSiteMedia(editing.id, { title: editing.title.trim(), description: (editing.description || '').trim(), eventDate: editing.eventDate || null })
+                  setEditing(null); load()
+                } catch (x) { setError(x.message); setEditing(null) }
+              }}>Save</button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal isOpen={!!deleting} onClose={() => setDeleting(null)} title="Remove from website" size="sm">
+        <p className="text-sm text-slate-300">Remove “{deleting?.title}” from the website?</p>
+        <div className="flex justify-end gap-2 mt-4">
+          <button className="btn-secondary" onClick={() => setDeleting(null)}>Cancel</button>
+          <button className="btn-danger" onClick={async () => { const i = deleting; setDeleting(null); try { await deleteSiteMedia(i); load() } catch (x) { setError(x.message) } }}><Trash2 size={15} /> Remove</button>
+        </div>
+      </Modal>
+    </div>
+  )
+}
+
+// ─── Tab: About the SACCO (chairman, manager, secretary) ────────────────────
+function LeaderEditor({ leader, onSaved }) {
+  const [name, setName] = useState(leader.name || '')
+  const [message, setMessage] = useState(leader.message || '')
+  const [photoFile, setPhotoFile] = useState(null)
+  const [preview, setPreview] = useState('')
+  const [removePhoto, setRemovePhoto] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  useEffect(() => { setName(leader.name || ''); setMessage(leader.message || ''); setPhotoFile(null); setRemovePhoto(false) }, [leader.updatedAt])
+  useEffect(() => {
+    if (!photoFile) { setPreview(''); return }
+    const u = URL.createObjectURL(photoFile); setPreview(u)
+    return () => URL.revokeObjectURL(u)
+  }, [photoFile])
+
+  const shownPhoto = preview || (!removePhoto && leader.photoUrl) || ''
+  const dirty = photoFile || removePhoto || name !== (leader.name || '') || message !== (leader.message || '')
+
+  const save = async () => {
+    setBusy(true); setMsg('')
+    try {
+      await saveLeader({ role: leader.role, name, message, photoFile, removePhoto }, leader)
+      setMsg('Saved'); onSaved()
+    } catch (x) { setMsg(x.message) } finally { setBusy(false) }
+  }
+
+  return (
+    <div className="glass-card p-4 space-y-3">
+      <p className="text-xs uppercase tracking-wider text-amber-400">{leader.label}</p>
+      <label className="flex items-center gap-3 cursor-pointer">
+        {shownPhoto
+          ? <img src={shownPhoto} alt="" className="w-20 h-20 rounded-full object-cover flex-shrink-0" />
+          : <div className="w-20 h-20 rounded-full bg-white/10 flex items-center justify-center text-slate-400 text-xs text-center flex-shrink-0">No photo</div>}
+        <span className="text-sm text-slate-300">{shownPhoto ? 'Tap to change photo' : 'Tap to choose a photo from the gallery'}</span>
+        <input type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setPhotoFile(f); setRemovePhoto(false) } }} />
+      </label>
+      {shownPhoto && <button type="button" className="text-xs text-red-400" onClick={() => { setPhotoFile(null); setRemovePhoto(true) }}>Remove photo</button>}
+      <input className="input-field" placeholder={`${leader.label}'s full name`} value={name} onChange={e => setName(e.target.value)} maxLength={80} />
+      <div>
+        <textarea className="input-field min-h-[100px]" placeholder={`A short message from the ${leader.label.toLowerCase()} to members and visitors`} value={message} onChange={e => setMessage(e.target.value)} maxLength={400} />
+        <p className="text-[11px] text-slate-500 text-right">{message.length}/400</p>
+      </div>
+      <div className="flex items-center gap-3">
+        <button className="btn-primary" onClick={save} disabled={busy || !dirty}>{busy && <Loader2 size={15} className="animate-spin" />} Save</button>
+        {msg && <span className={`text-sm ${msg === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{msg}</span>}
+      </div>
+    </div>
+  )
+}
+
+function LeadersTab() {
+  const [leaders, setLeaders] = useState([])
+  const load = () => listLeaders().then(setLeaders)
+  useEffect(() => { load() }, [])
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-slate-400">These appear in “About the SACCO” on the home page and the About page. A leader shows on the website once you add their name, photo or message.</p>
+      <div className="grid gap-4 md:grid-cols-3">
+        {leaders.map(l => <LeaderEditor key={l.role} leader={l} onSaved={load} />)}
       </div>
     </div>
   )
@@ -808,7 +960,8 @@ export default function MemberPortalAdmin() {
     { key: 'members', label: 'Members & codes', icon: KeyRound },
     { key: 'chat', label: 'Chat', icon: MessageCircle, count: unreadChats },
     { key: 'news', label: 'News', icon: Megaphone },
-    { key: 'website', label: 'Website', icon: Globe },
+    { key: 'website', label: 'Life at the SACCO', icon: Globe },
+    { key: 'about', label: 'About the SACCO', icon: Users },
     { key: 'log', label: 'Action log', icon: History },
   ]
 
@@ -817,7 +970,7 @@ export default function MemberPortalAdmin() {
       <div className="page-header">
         <div>
           <h1 className="page-title">Members Portal</h1>
-          <p className="text-slate-400 text-sm mt-1">Approve sign-ups, manage member codes, chat with members, post news and update the public website.</p>
+          <p className="text-slate-400 text-sm mt-1">Approve sign-ups, manage member codes, chat with members, post news and update the website.</p>
         </div>
         <div className="flex gap-2">
           <a href="/" target="_blank" rel="noreferrer" className="btn-secondary"><Globe size={16} /> View website</a>
@@ -840,6 +993,7 @@ export default function MemberPortalAdmin() {
       {tab === 'chat' && <ChatTab accounts={accounts} onUnread={setUnreadChats} />}
       {tab === 'news' && <NewsTab />}
       {tab === 'website' && <WebsiteTab />}
+      {tab === 'about' && <LeadersTab />}
       {tab === 'log' && <LogTab actions={actions} />}
     </div>
   )

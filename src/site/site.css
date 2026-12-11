@@ -225,3 +225,10 @@
 .jbs-site .s-gallery img { width: 100%; aspect-ratio: 1 / 1; object-fit: cover; border-radius: 14px; display: block; }
 .jbs-site .s-spin { animation: s-spin 1s linear infinite; }
 @keyframes s-spin { to { transform: rotate(360deg); } }
+
+/* About the SACCO — leaders */
+.jbs-site .s-leaders { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 10px; }
+@media (min-width: 700px) { .jbs-site .s-leaders { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.jbs-site .s-leader { padding: 20px 18px; text-align: center; display: flex; flex-direction: column; align-items: center; }
+.jbs-site .s-leader-photo { width: 112px; height: 112px; border-radius: 50%; object-fit: cover; border: 4px solid var(--s-green-100); box-shadow: 0 6px 18px rgba(23, 36, 28, 0.12); }
+.jbs-site .s-leader-initials { display: flex; align-items: center; justify-content: center; background: var(--s-green-700); color: #fff !important; font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 34px; }

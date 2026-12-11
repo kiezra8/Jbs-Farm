@@ -4,6 +4,7 @@ import { CheckCircle2, UserPlus, KeyRound, MapPin, Phone, Mail, Clock, MessageCi
 import { ABOUT, MEMBERSHIP, CONTACT, PRODUCTS, productBySlug } from './siteContent'
 import { MediaTabs, ProductGrid } from './Home'
 import { useMemberSession } from './useMemberSession'
+import AboutSacco from './AboutSacco'
 
 function useTop() { useEffect(() => { window.scrollTo(0, 0) }, []) }
 
@@ -67,6 +68,9 @@ export function About() {
             </div>
           )
         })}
+      </div>
+      <div style={{ marginTop: 28 }}>
+        <AboutSacco showIntro={false} showMoreLink={false} />
       </div>
       <div className="flex flex-wrap gap-2" style={{ marginTop: 18 }}>
         <Link to="/products" className="s-btn s-btn-ghost">See our farm products</Link>
@@ -178,7 +182,7 @@ export function Gallery() {
   useTop()
   return (
     <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28 }}>
-      <PageHead kicker="Life at the SACCO" title="Videos, photos & activities">
+      <PageHead title="Life at the SACCO">
         See what happens on the farm and in the SACCO.
       </PageHead>
       <div style={{ marginTop: 18 }}><MediaTabs /></div>

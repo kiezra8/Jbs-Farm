@@ -5,6 +5,7 @@ import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES, DEFAULT_IMAGES } from '.
 import { listMedia, toEmbedUrl } from './memberApi'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
+import AboutSacco from './AboutSacco'
 
 function Carousel({ slides }) {
   const [index, setIndex] = useState(0)
@@ -201,13 +202,14 @@ export default function Home() {
 
       <div className="s-section">
         <div className="s-section-head">
-          <div>
-            <div className="s-kicker">Life at the SACCO</div>
-            <h2 className="s-h2">Videos, images & activities</h2>
-          </div>
+          <h2 className="s-h2">Life at the SACCO</h2>
           <Link to="/gallery" className="s-link">See all</Link>
         </div>
         <MediaTabs />
+      </div>
+
+      <div className="s-section">
+        <AboutSacco />
       </div>
 
       {member && <LatestNews />}

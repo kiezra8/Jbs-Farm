@@ -54,9 +54,9 @@ export const SEO_PAGES = [
   },
   {
     path: '/gallery',
-    title: `Videos, photos & activities | ${SITE_NAME}`,
+    title: `Life at the SACCO | ${SITE_NAME}`,
     description: "Videos, photos and activities from JB's Team 100 Modern Farmers SACCO and its farm in Kampala.",
-    h1: 'Videos, photos & activities',
+    h1: 'Life at the SACCO',
     intro: CAROUSEL_SLIDES.filter(s => !s.logo).map(s => `${s.title}. ${s.text}`).join(' '),
     priority: '0.6',
   },
