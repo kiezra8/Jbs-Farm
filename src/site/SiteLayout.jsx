@@ -2,12 +2,15 @@ import { useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { Home, ShoppingBasket, MessageCircle, LogIn, UserRound, Menu, X } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
+import { useAuthStore } from '../store/useAuthStore'
+import { supabase } from '../services/supabaseClient'
 import { findAccountByCode, countUnreadForMember, subscribeChat } from './memberApi'
 import { SACCO_NAME, PRODUCTS } from './siteContent'
 import './site.css'
 
 export default function SiteLayout() {
   const { member, logout } = useMemberSession()
+  const isAdmin = useAuthStore(s => s.isAuthenticated)
   const [unread, setUnread] = useState(0)
   const [menuOpen, setMenuOpen] = useState(false)
   const { pathname } = useLocation()
@@ -32,13 +35,23 @@ export default function SiteLayout() {
 
   // Unread chat badge
   useEffect(() => {
+    if (isAdmin) {
+      // Admin: messages from members not yet read
+      const refresh = () => supabase.from('chatMessages').select('id', { count: 'exact', head: true })
+        .eq('sender', 'member').eq('readByAdmin', false)
+        .then(({ count }) => setUnread(count || 0), () => {})
+      refresh()
+      const unsub = subscribeChat(null, refresh)
+      const t = setInterval(refresh, 30000)
+      return () => { unsub(); clearInterval(t) }
+    }
     if (!member?.memberId) { setUnread(0); return }
     const refresh = () => countUnreadForMember(member.memberId).then(setUnread).catch(() => {})
     refresh()
     const unsub = subscribeChat(member.memberId, refresh)
     const t = setInterval(refresh, 30000)
     return () => { unsub(); clearInterval(t) }
-  }, [member?.memberId])
+  }, [member?.memberId, isAdmin])
 
   const pages = [
     { to: '/about', label: 'About' },
@@ -53,7 +66,7 @@ export default function SiteLayout() {
     { to: '/', label: 'Home', icon: Home, end: true },
     { to: '/products', label: 'Farm products', icon: ShoppingBasket },
     { to: '/chat', label: 'Chat', icon: MessageCircle, badge: unread },
-    member
+    member || isAdmin
       ? { to: '/account', label: 'Account', icon: UserRound }
       : { to: '/account', label: 'Log in', icon: LogIn },
   ]

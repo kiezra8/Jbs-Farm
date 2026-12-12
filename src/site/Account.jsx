@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { useSearchParams, useNavigate } from 'react-router-dom'
-import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn } from 'lucide-react'
+import { useSearchParams, useNavigate, Link } from 'react-router-dom'
+import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn, LayoutDashboard, MessageCircle, LogOut, UserCheck } from 'lucide-react'
 import { useAuthStore } from '../store/useAuthStore'
 import { useMemberSession } from './useMemberSession'
 import { submitApplication, loginWithCode, loginWithGoogleEmail, checkApplicationStatus } from './memberApi'
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
+import { supabase } from '../services/supabaseClient'
 
 function PhotoPicker({ label, value, onChange, required }) {
   const [err, setErr] = useState('')
@@ -172,7 +173,6 @@ function StatusCheck({ onBack }) {
 }
 
 function SignInPage({ onSignUp, onStatus, notice }) {
-  const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
   const { signIn, signInWithGoogle, isAuthenticated, googleEmail, clearGoogleEmail } = useAuthStore()
   const { login, clearNotice } = useMemberSession()
@@ -182,7 +182,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   // Back from Google: the admin goes to the system, a member to their portal
   useEffect(() => {
     if (params.get('google') !== '1') return
-    if (isAuthenticated) { navigate('/dashboard', { replace: true }); return }
+    if (isAuthenticated) { setParams({}, { replace: true }); return } // the admin's Account view takes over
     if (googleEmail) {
       const email = googleEmail
       clearGoogleEmail()
@@ -213,8 +213,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
     e.preventDefault()
     setBusy(true); setError('')
     try {
-      await signIn(email, password)
-      navigate('/dashboard')
+      await signIn(email, password) // the admin's Account view takes over
     } catch (x) {
       setError(/confirm your email/i.test(x.message) ? x.message : 'Wrong email or password.')
     } finally { setBusy(false) }
@@ -283,6 +282,42 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   )
 }
 
+function AdminAccount() {
+  const navigate = useNavigate()
+  const { user, logout } = useAuthStore()
+  const [pending, setPending] = useState(0)
+  useEffect(() => {
+    supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+      .then(({ count }) => setPending(count || 0), () => {})
+  }, [])
+  const row = { padding: 16, display: 'flex', alignItems: 'center', gap: 14, textDecoration: 'none' }
+  const iconBox = (bg) => ({ width: 44, height: 44, borderRadius: 13, background: bg, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 })
+  return (
+    <div style={{ maxWidth: 440, margin: '0 auto' }}>
+      <h1 className="s-h2">Account</h1>
+      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>{user?.email}</div>
+      <div className="grid gap-3" style={{ marginTop: 16 }}>
+        <Link to="/dashboard" className="s-card" style={row}>
+          <span style={iconBox('var(--s-green-100)')}><LayoutDashboard size={21} className="s-green" /></span>
+          <span className="s-ink" style={{ fontWeight: 700, fontSize: 16 }}>Open the system</span>
+        </Link>
+        <Link to="/member-portal" className="s-card" style={row}>
+          <span style={iconBox('var(--s-brown-100)')}><UserCheck size={21} className="s-brown" /></span>
+          <span className="s-ink" style={{ fontWeight: 700, fontSize: 16, flex: 1 }}>Member management</span>
+          {pending > 0 && <span style={{ minWidth: 22, height: 22, padding: '0 7px', borderRadius: 11, background: '#f59e0b', color: '#fff', fontSize: 12, lineHeight: '22px', textAlign: 'center' }}>{pending}</span>}
+        </Link>
+        <Link to="/chat" className="s-card" style={row}>
+          <span style={iconBox('var(--s-green-100)')}><MessageCircle size={21} className="s-green" /></span>
+          <span className="s-ink" style={{ fontWeight: 700, fontSize: 16 }}>Chats</span>
+        </Link>
+      </div>
+      <button className="s-btn s-btn-ghost" style={{ width: '100%', marginTop: 18, padding: 14 }} onClick={async () => { await logout(); navigate('/account') }}>
+        <LogOut size={18} /> Sign out
+      </button>
+    </div>
+  )
+}
+
 export default function Account() {
   const { member, notice } = useMemberSession()
   const [params, setParams] = useSearchParams()
@@ -290,6 +325,8 @@ export default function Account() {
   const view = params.get('view') || 'choose'
   const go = (v) => setParams(v === 'choose' ? {} : { view: v })
 
+  const isAdmin = useAuthStore(s => s.isAuthenticated)
+  if (isAdmin) return <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}><AdminAccount /></div>
   if (member) return <MemberPortal />
 
   return (

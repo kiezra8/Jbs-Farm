@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, PlayCircle, Images, CalendarDays, Megaphone } from 'lucide-react'
 import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES, DEFAULT_IMAGES } from './siteContent'
 import { listMedia } from './memberApi'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
 import AboutSacco from './AboutSacco'
-import VideoFrame from './VideoFrame'
+import VideoGrid from './VideoGrid'
 
 function Carousel({ slides }) {
   const [index, setIndex] = useState(0)
@@ -58,8 +58,9 @@ function Carousel({ slides }) {
   )
 }
 
-export function MediaTabs() {
-  const [tab, setTab] = useState('videos')
+export function MediaTabs({ videoLimit }) {
+  const [params] = useSearchParams()
+  const [tab, setTab] = useState(['videos', 'images', 'activities'].includes(params.get('tab')) ? params.get('tab') : 'videos')
   const [media, setMedia] = useState([])
   useEffect(() => { listMedia().then(setMedia) }, [])
 
@@ -89,17 +90,7 @@ export function MediaTabs() {
         {tab === 'videos' && (
           videos.length === 0
             ? <div className="s-card s-empty">SACCO videos will appear here soon.</div>
-            : <div className="grid gap-4 md:grid-cols-2">
-                {videos.map(v => {
-                  return (
-                    <div key={v.id}>
-                      <VideoFrame url={v.url} title={v.title} />
-                      <div className="s-product-name" style={{ fontSize: 15 }}>{v.title}</div>
-                      {v.description && <div className="s-product-text">{v.description}</div>}
-                    </div>
-                  )
-                })}
-              </div>
+            : <VideoGrid videos={videos} limit={videoLimit} />
         )}
 
         {tab === 'images' && (
@@ -201,7 +192,7 @@ export default function Home() {
           <h2 className="s-h2">Life at the SACCO</h2>
           <Link to="/gallery" className="s-link">See all</Link>
         </div>
-        <MediaTabs />
+        <MediaTabs videoLimit={4} />
       </div>
 
       <div className="s-section">

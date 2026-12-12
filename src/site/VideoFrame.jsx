@@ -5,7 +5,7 @@ import { toEmbedUrl } from './memberApi'
 // widescreen videos both fill their card with no black bars.
 const MAX_HEIGHT = '72vh'
 
-export default function VideoFrame({ url, title = 'SACCO video', style }) {
+export default function VideoFrame({ url, title = 'SACCO video', style, autoPlay = false }) {
   const e = toEmbedUrl(url)
   // Width ÷ height. Uploaded videos report their real shape once loaded; links use the shape of the platform.
   const [ratio, setRatio] = useState(e.portrait ? 9 / 16 : 16 / 9)
@@ -25,11 +25,12 @@ export default function VideoFrame({ url, title = 'SACCO video', style }) {
   return (
     <div style={box}>
       {e.kind === 'iframe'
-        ? <iframe src={e.src} title={title} style={fill} allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
+        ? <iframe src={autoPlay ? `${e.src}${e.src.includes('?') ? '&' : '?'}autoplay=1` : e.src} title={title} style={fill} allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowFullScreen loading="lazy" />
         : <video
             src={e.src}
             style={{ ...fill, objectFit: 'cover' }}
             controls
+            autoPlay={autoPlay}
             playsInline
             preload="metadata"
             onLoadedMetadata={ev => {

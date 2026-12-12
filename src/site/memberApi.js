@@ -204,7 +204,7 @@ export async function deleteMedia(id) {
 export function toEmbedUrl(url) {
   const u = String(url || '').trim()
   const yt = u.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{11})/)
-  if (yt) return { kind: 'iframe', src: `https://www.youtube.com/embed/${yt[1]}`, portrait: /youtube\.com\/shorts\//.test(u) }
+  if (yt) return { kind: 'iframe', src: `https://www.youtube.com/embed/${yt[1]}`, thumb: `https://i.ytimg.com/vi/${yt[1]}/hqdefault.jpg`, portrait: /youtube\.com\/shorts\//.test(u) }
   const fb = /facebook\.com|fb\.watch/.test(u)
   if (fb) return { kind: 'iframe', src: `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(u)}`, portrait: /\/reel\//.test(u) }
   return { kind: 'video', src: u }

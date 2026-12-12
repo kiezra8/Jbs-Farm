@@ -3,10 +3,17 @@ import { Link } from 'react-router-dom'
 import { Send, MessageCircle, LogIn, Loader2 } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { listMessages, sendMessage, markChatRead, subscribeChat } from './memberApi'
+import { useAuthStore } from '../store/useAuthStore'
+import AdminChat from './AdminChat'
 
 const timeOf = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 export default function Chat() {
+  const isAdmin = useAuthStore(s => s.isAuthenticated)
+  return isAdmin ? <AdminChat /> : <MemberChat />
+}
+
+function MemberChat() {
   const { member } = useMemberSession()
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
