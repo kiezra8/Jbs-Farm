@@ -4,7 +4,7 @@ import { persist } from 'zustand/middleware'
 export const useUIStore = create(
   persist(
     (set, get) => ({
-      darkMode: true,
+      darkMode: false,
       sidebarCollapsed: false,
       mobileMenuOpen: false,
       activeModal: null,
@@ -35,6 +35,11 @@ export const useUIStore = create(
       openModal: (name) => set({ activeModal: name }),
       closeModal: () => set({ activeModal: null }),
     }),
-    { name: 'jbs-ui-store' }
+    {
+      name: 'jbs-ui-store',
+      version: 1,
+      // v1: the white theme became the default, so switch saved dark themes to white once
+      migrate: (state, version) => (version < 1 ? { ...state, darkMode: false } : state),
+    }
   )
 )

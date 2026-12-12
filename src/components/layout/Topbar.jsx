@@ -1,5 +1,5 @@
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Sun, Moon, Menu } from 'lucide-react'
+import { useLocation, Link } from 'react-router-dom'
+import { Sun, Moon, Menu, Globe } from 'lucide-react'
 import { useUIStore } from '../../store/useUIStore'
 import { format } from 'date-fns'
 
@@ -17,6 +17,7 @@ const pageTitles = {
   '/notifications': 'Notifications',
   '/settings': 'Settings',
   '/sacco': 'SACCO Management',
+  '/member-portal': 'Member Management',
 }
 
 export default function Topbar() {
@@ -49,6 +50,10 @@ export default function Topbar() {
 
       {/* Right */}
       <div className="flex items-center gap-2">
+        <Link to="/" title="Go to the website"
+          className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm font-medium transition-colors ${darkMode ? 'text-slate-300 hover:bg-white/10' : 'text-slate-700 hover:bg-slate-100'}`}>
+          <Globe size={16} /> <span className="hidden sm:inline">Website</span>
+        </Link>
         {/* Dark mode */}
         <button onClick={toggleDarkMode}
           className="p-2 rounded-xl hover:bg-white/10 transition-colors text-slate-400 hover:text-white"

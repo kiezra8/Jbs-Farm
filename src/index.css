@@ -21,7 +21,7 @@
 }
 
 .light {
-  --color-bg-primary: #f8fafc;
+  --color-bg-primary: #ffffff;
   --color-bg-secondary: #ffffff;
   --color-bg-card: #ffffff;
   --color-border: rgba(0,0,0,0.12);
@@ -34,7 +34,7 @@
 /* Light mode high-contrast polish with deep black, rich greens, and crisp blues */
 .light body {
   color: #000000 !important;
-  background-color: #f8fafc !important;
+  background-color: #ffffff !important;
 }
 
 .light h1, .light h2, .light h3, .light h4, .light h5, .light h6,
@@ -339,7 +339,7 @@ select.input-field option {
 
 /* ─── Light Mode Overrides ─── */
 .light body {
-  background-color: #f8fafc;
+  background-color: #ffffff;
 }
 
 /* Cards */
@@ -673,7 +673,7 @@ select.input-field option {
 }
 
 .light main {
-  background-color: #f8fafc !important;
+  background-color: #ffffff !important;
 }
 
 .light table thead tr {

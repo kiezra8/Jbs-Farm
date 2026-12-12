@@ -1,24 +1,26 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Beef, Heart, Baby, Milk, Wheat, DollarSign,
   Users, BarChart3, FileText, Bell, Settings, LogOut, ChevronLeft,
-  ChevronRight, Activity, Menu, X, Building2, PiggyBank, UserCheck
+  ChevronRight, Activity, Menu, X, Building2, PiggyBank, UserCheck, Globe
 } from 'lucide-react'
 import { useUIStore } from '../../store/useUIStore'
 import { useAuthStore } from '../../store/useAuthStore'
 import { useSyncStore } from '../../store/useSyncStore'
 import { useNotificationStore } from '../../store/useNotificationStore'
+import { supabase } from '../../services/supabaseClient'
 
 const navItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/member-portal', icon: UserCheck, label: 'Member Management', badge: 'pending' },
   { to: '/animals', icon: Beef, label: 'Animals' },
   { to: '/health', icon: Heart, label: 'Health' },
   { to: '/breeding', icon: Baby, label: 'Breeding' },
   { to: '/milk', icon: Milk, label: 'Milk Production' },
   { to: '/feed', icon: Wheat, label: 'Feed & Nutrition' },
   { to: '/sacco', icon: Building2, label: 'SACCO & Petty Cash' },
-  { to: '/member-portal', icon: UserCheck, label: 'Members Portal' },
   { to: '/staff', icon: Users, label: 'Staff' },
   { to: '/analytics', icon: BarChart3, label: 'Analytics' },
   { to: '/reports', icon: FileText, label: 'Reports' },
@@ -33,6 +35,19 @@ export default function Sidebar() {
   const navigate = useNavigate()
 
   const handleLogout = () => { logout(); navigate('/login') }
+
+  // New sign-ups waiting for approval
+  const [pending, setPending] = useState(0)
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      const { count } = await supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
+      if (alive && typeof count === 'number') setPending(count)
+    }
+    load()
+    const t = setInterval(load, 60000)
+    return () => { alive = false; clearInterval(t) }
+  }, [])
 
   return (
     <>
@@ -100,7 +115,7 @@ export default function Sidebar() {
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto py-2 px-2 space-y-0.5">
-          {navItems.map(({ to, icon: Icon, label, isSubItem }) => (
+          {navItems.map(({ to, icon: Icon, label, isSubItem, badge }) => (
             <NavLink
               key={to}
               to={to}
@@ -112,8 +127,14 @@ export default function Sidebar() {
             >
               <div className="relative flex-shrink-0">
                 <Icon size={isSubItem ? 15 : 18} />
+                {badge === 'pending' && pending > 0 && sidebarCollapsed && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[10px] leading-4 text-center" style={{ color: '#fff' }}>{pending}</span>
+                )}
               </div>
-              {!sidebarCollapsed && <span className="truncate">{label}</span>}
+              {!sidebarCollapsed && <span className="truncate flex-1">{label}</span>}
+              {!sidebarCollapsed && badge === 'pending' && pending > 0 && (
+                <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-[11px] leading-5 text-center" style={{ color: '#fff' }} title={`${pending} sign-up${pending === 1 ? '' : 's'} waiting`}>{pending}</span>
+              )}
             </NavLink>
           ))}
         </nav>
@@ -125,6 +146,10 @@ export default function Sidebar() {
               <ChevronRight size={18} />
             </button>
           )}
+          <Link to="/" onClick={() => setMobileMenu(false)} className={`sidebar-link w-full ${sidebarCollapsed ? 'justify-center' : ''} ${!darkMode ? 'hover:bg-slate-100 text-slate-700 font-medium' : ''}`} title="Go to the website">
+            <Globe size={16} />
+            {!sidebarCollapsed && <span>Website</span>}
+          </Link>
           <button onClick={handleLogout} className={`sidebar-link w-full hover:text-red-500 ${sidebarCollapsed ? 'justify-center' : ''}`} title="Logout">
             <LogOut size={16} />
             {!sidebarCollapsed && <span>Logout</span>}
