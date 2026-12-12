@@ -11,6 +11,11 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
+-- The admin is the login whose app metadata has role "admin" (set once with supabase/admin_role.sql).
+CREATE OR REPLACE FUNCTION public.is_admin() RETURNS boolean
+  LANGUAGE sql STABLE
+  AS $$ SELECT coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false) $$;
+
 CREATE TABLE IF NOT EXISTS "siteMedia" (
   "id"          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   "type"        TEXT NOT NULL CHECK ("type" IN ('video', 'image', 'activity')),
@@ -43,8 +48,8 @@ BEGIN
     EXECUTE format('DROP POLICY IF EXISTS %I ON %I', 'admin_write_' || tbl, tbl);
     EXECUTE format('CREATE POLICY %I ON %I FOR SELECT USING (true)', 'read_' || tbl, tbl);
     EXECUTE format($p$CREATE POLICY %I ON %I FOR ALL TO authenticated
-      USING (lower(auth.jwt() ->> 'email') = 'israelezrakisakye@gmail.com')
-      WITH CHECK (lower(auth.jwt() ->> 'email') = 'israelezrakisakye@gmail.com')$p$, 'admin_write_' || tbl, tbl);
+      USING (public.is_admin())
+      WITH CHECK (public.is_admin())$p$, 'admin_write_' || tbl, tbl);
     IF NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE pubname = 'supabase_realtime' AND tablename = tbl) THEN
       EXECUTE format('ALTER PUBLICATION supabase_realtime ADD TABLE %I', tbl);
     END IF;
@@ -58,8 +63,8 @@ ON CONFLICT (id) DO UPDATE SET public = true, file_size_limit = 52428800;
 
 DROP POLICY IF EXISTS "site_media_admin_insert" ON storage.objects;
 CREATE POLICY "site_media_admin_insert" ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'site-media' AND lower(auth.jwt() ->> 'email') = 'israelezrakisakye@gmail.com');
+  WITH CHECK (bucket_id = 'site-media' AND public.is_admin());
 
 DROP POLICY IF EXISTS "site_media_admin_delete" ON storage.objects;
 CREATE POLICY "site_media_admin_delete" ON storage.objects FOR DELETE TO authenticated
-  USING (bucket_id = 'site-media' AND lower(auth.jwt() ->> 'email') = 'israelezrakisakye@gmail.com');
+  USING (bucket_id = 'site-media' AND public.is_admin());

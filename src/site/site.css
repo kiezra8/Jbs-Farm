@@ -236,6 +236,6 @@
 /* Images that fail to load are hidden; the card's background shows instead of a broken icon. */
 img.img-broken { visibility: hidden; }
 
-/* Small video cards: 2 per row on phones, 4 on wide screens */
-.jbs-site .s-video-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 12px; }
-@media (min-width: 768px) { .jbs-site .s-video-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+/* Video cards: full width on phones (wide and short), 2 per row on wide screens */
+.jbs-site .s-video-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+@media (min-width: 768px) { .jbs-site .s-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }

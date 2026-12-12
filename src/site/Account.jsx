@@ -284,7 +284,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
 
 function AdminAccount() {
   const navigate = useNavigate()
-  const { user, logout } = useAuthStore()
+  const { logout } = useAuthStore()
   const [pending, setPending] = useState(0)
   useEffect(() => {
     supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
@@ -295,7 +295,7 @@ function AdminAccount() {
   return (
     <div style={{ maxWidth: 440, margin: '0 auto' }}>
       <h1 className="s-h2">Account</h1>
-      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>{user?.email}</div>
+      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>Admin</div>
       <div className="grid gap-3" style={{ marginTop: 16 }}>
         <Link to="/dashboard" className="s-card" style={row}>
           <span style={iconBox('var(--s-green-100)')}><LayoutDashboard size={21} className="s-green" /></span>

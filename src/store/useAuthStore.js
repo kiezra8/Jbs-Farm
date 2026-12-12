@@ -2,10 +2,9 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
 
-// The only account allowed into the admin system.
-export const ADMIN_EMAIL = 'israelezrakisakye@gmail.com'
-
-const isAdminEmail = (email) => String(email || '').trim().toLowerCase() === ADMIN_EMAIL
+// The admin is the Supabase login that carries role "admin" in its app metadata.
+// That role is set only in the database (see supabase/admin_role.sql) and users cannot change it themselves.
+const isAdminUser = (user) => user?.app_metadata?.role === 'admin'
 
 let authListener = null
 
@@ -23,7 +22,7 @@ export const useAuthStore = create(
       initAuth: async () => {
         const apply = async (session) => {
           const email = session?.user?.email
-          if (session && !isAdminEmail(email)) {
+          if (session && !isAdminUser(session.user)) {
             // Not the admin: keep only the verified Google email so the website can open that member's portal
             const isGoogle = session.user?.app_metadata?.provider === 'google'
             await supabase.auth.signOut()
@@ -32,7 +31,7 @@ export const useAuthStore = create(
           }
           set({
             isAuthenticated: !!session,
-            user: session ? { name: 'Admin', email, role: 'admin' } : null,
+            user: session ? { name: 'Admin', role: 'admin' } : null,
             authReady: true,
           })
         }
@@ -48,14 +47,17 @@ export const useAuthStore = create(
       },
 
       signIn: async (email, password) => {
-        if (!isAdminEmail(email)) throw new Error('This account does not have access to the admin system.')
-        const { data, error } = await supabase.auth.signInWithPassword({ email: ADMIN_EMAIL, password })
+        const { data, error } = await supabase.auth.signInWithPassword({ email: String(email || '').trim(), password })
         if (error) {
           if (/not confirmed/i.test(error.message)) throw new Error('Confirm your email first: open the link Supabase sent to your inbox.')
           if (/invalid login credentials/i.test(error.message)) throw new Error('Wrong email or password.')
           throw new Error(error.message)
         }
-        set({ isAuthenticated: true, user: { name: 'Admin', email: data.user.email, role: 'admin' } })
+        if (!isAdminUser(data.user)) {
+          await supabase.auth.signOut()
+          throw new Error('Wrong email or password.')
+        }
+        set({ isAuthenticated: true, user: { name: 'Admin', role: 'admin' } })
         return true
       },
 
@@ -70,8 +72,7 @@ export const useAuthStore = create(
       clearGoogleEmail: () => set({ googleEmail: '' }),
 
       sendPasswordReset: async (email) => {
-        if (!isAdminEmail(email)) throw new Error('This account does not have access to the admin system.')
-        const { error } = await supabase.auth.resetPasswordForEmail(ADMIN_EMAIL, { redirectTo: `${window.location.origin}/login` })
+        const { error } = await supabase.auth.resetPasswordForEmail(String(email || '').trim(), { redirectTo: `${window.location.origin}/login` })
         if (error) throw new Error(error.message)
       },
 

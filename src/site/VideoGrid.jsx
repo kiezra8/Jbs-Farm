@@ -4,24 +4,24 @@ import { Play, X, ChevronRight } from 'lucide-react'
 import { toEmbedUrl } from './memberApi'
 import VideoFrame from './VideoFrame'
 
-// Small video cards (2 per row on phones, 4 on wide screens). Tapping one plays it in a viewer.
+// Minimal wide video cards: full width on phones, 2 per row on wide screens. Tapping one plays it in a viewer.
 function VideoThumb({ video, onOpen }) {
   const e = toEmbedUrl(video.url)
   return (
     <button type="button" onClick={onOpen} style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} aria-label={`Play ${video.title}`}>
-      <div style={{ position: 'relative', aspectRatio: '16 / 10', borderRadius: 14, overflow: 'hidden', background: '#17241c' }}>
+      <div style={{ position: 'relative', aspectRatio: '2 / 1', borderRadius: 16, overflow: 'hidden', background: '#17241c' }}>
         {e.thumb
           ? <img src={e.thumb} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           : e.kind === 'video'
             ? <video src={`${e.src}#t=0.5`} preload="metadata" muted playsInline tabIndex={-1} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', pointerEvents: 'none' }} />
             : null}
-        <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,.35))' }}>
-          <span style={{ width: 40, height: 40, borderRadius: '50%', background: 'rgba(255,255,255,.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 10px rgba(0,0,0,.25)' }}>
-            <Play size={18} fill="#0b5e35" color="#0b5e35" style={{ marginLeft: 2 }} />
+        <span style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'flex-end', gap: 10, padding: 14, background: 'linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,.6))' }}>
+          <span style={{ width: 38, height: 38, borderRadius: '50%', background: 'rgba(255,255,255,.95)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+            <Play size={17} fill="#0b5e35" color="#0b5e35" style={{ marginLeft: 2 }} />
           </span>
+          <span style={{ color: '#fff', fontWeight: 600, fontSize: 15, lineHeight: 1.3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', textShadow: '0 1px 3px rgba(0,0,0,.4)' }}>{video.title}</span>
         </span>
       </div>
-      <div className="s-ink" style={{ fontWeight: 600, fontSize: 13.5, marginTop: 6, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', lineHeight: 1.3 }}>{video.title}</div>
     </button>
   )
 }

@@ -33,7 +33,7 @@ import SiteChat from './site/Chat'
 import SiteAccount from './site/Account'
 
 // Protected Route Wrapper
-// Only the signed-in admin (see ADMIN_EMAIL in store/useAuthStore.js) gets past this.
+// Only the signed-in admin (the login with the admin role, see store/useAuthStore.js) gets past this.
 const ProtectedRoute = () => {
   const { isAuthenticated, authReady } = useAuthStore()
   if (!authReady) {
