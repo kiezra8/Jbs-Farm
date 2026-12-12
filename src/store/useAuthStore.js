@@ -16,6 +16,7 @@ export const useAuthStore = create(
       authReady: false,        // true once the saved Supabase session has been checked
       passwordRecovery: false, // true after opening a password-reset link
       user: null,
+      googleEmail: '', // verified email from a non-admin "Continue with Google" sign-in (not saved)
       pin: '1234', // kept for changePin in Settings; no longer opens the system
 
       // Reads the saved Supabase session and follows sign-in / sign-out.
@@ -23,8 +24,10 @@ export const useAuthStore = create(
         const apply = async (session) => {
           const email = session?.user?.email
           if (session && !isAdminEmail(email)) {
+            // Not the admin: keep only the verified Google email so the website can open that member's portal
+            const isGoogle = session.user?.app_metadata?.provider === 'google'
             await supabase.auth.signOut()
-            set({ isAuthenticated: false, user: null, authReady: true })
+            set({ isAuthenticated: false, user: null, authReady: true, ...(isGoogle && email ? { googleEmail: email.toLowerCase() } : {}) })
             return
           }
           set({
@@ -49,28 +52,22 @@ export const useAuthStore = create(
         const { data, error } = await supabase.auth.signInWithPassword({ email: ADMIN_EMAIL, password })
         if (error) {
           if (/not confirmed/i.test(error.message)) throw new Error('Confirm your email first: open the link Supabase sent to your inbox.')
-          if (/invalid login credentials/i.test(error.message)) throw new Error('Wrong email or password. If you have not set a password yet, use "First time? Create the admin password".')
+          if (/invalid login credentials/i.test(error.message)) throw new Error('Wrong email or password.')
           throw new Error(error.message)
         }
         set({ isAuthenticated: true, user: { name: 'Admin', email: data.user.email, role: 'admin' } })
         return true
       },
 
-      // First-time setup: creates the Supabase login for the admin email only.
-      createAdminAccount: async (email, password) => {
-        if (!isAdminEmail(email)) throw new Error('Only the SACCO admin email can be registered here.')
-        const { data, error } = await supabase.auth.signUp({
-          email: ADMIN_EMAIL,
-          password,
-          options: { emailRedirectTo: `${window.location.origin}/login` },
+      signInWithGoogle: async () => {
+        const { error } = await supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: { redirectTo: `${window.location.origin}/account?google=1`, queryParams: { prompt: 'select_account' } },
         })
         if (error) throw new Error(error.message)
-        // Supabase returns a user with no identities when the email is already registered
-        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-          throw new Error('The admin account already exists. Sign in, or use "Forgot password".')
-        }
-        return data.session ? 'signed-in' : 'confirm-email'
       },
+
+      clearGoogleEmail: () => set({ googleEmail: '' }),
 
       sendPasswordReset: async (email) => {
         if (!isAdminEmail(email)) throw new Error('This account does not have access to the admin system.')

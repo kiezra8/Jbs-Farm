@@ -5,9 +5,9 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useNavigate, Link } from 'react-router-dom'
 
 export default function Login() {
-  const { signIn, createAdminAccount, sendPasswordReset, setNewPassword, isAuthenticated, passwordRecovery } = useAuthStore()
+  const { signIn, sendPasswordReset, setNewPassword, isAuthenticated, passwordRecovery } = useAuthStore()
   const navigate = useNavigate()
-  const [mode, setMode] = useState('signin') // signin | create | forgot
+  const [mode, setMode] = useState('signin') // signin | forgot
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -35,20 +35,10 @@ export default function Login() {
       return run(async () => { await setNewPassword(password); navigate('/dashboard', { replace: true }) })
     }
     if (mode === 'signin') return run(async () => { await signIn(email, password); navigate('/dashboard', { replace: true }) })
-    if (mode === 'create') {
-      if (password.length < 8) return setError('Use at least 8 characters.')
-      if (password !== confirm) return setError('The passwords do not match.')
-      return run(async () => {
-        const result = await createAdminAccount(email, password)
-        if (result === 'signed-in') navigate('/dashboard', { replace: true })
-        else { setInfo('Almost done. Open the confirmation email sent to your inbox, then come back and sign in.'); setMode('signin'); setPassword(''); setConfirm('') }
-      })
-    }
     if (mode === 'forgot') return run(async () => { await sendPasswordReset(email); setInfo('A password reset link was sent to your email.') })
   }
 
   const title = passwordRecovery ? 'Set a new password'
-    : mode === 'create' ? 'Create the admin password'
     : mode === 'forgot' ? 'Reset your password'
     : 'Admin sign in'
 
@@ -119,7 +109,7 @@ export default function Login() {
               <div className="relative">
                 <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
-                  placeholder={passwordRecovery || mode === 'create' ? 'New password (8+ characters)' : 'Password'}
+                  placeholder={passwordRecovery ? 'New password (8+ characters)' : 'Password'}
                   className="input-field pl-9 pr-10" autoComplete={mode === 'signin' && !passwordRecovery ? 'current-password' : 'new-password'} required />
                 <button type="button" onClick={() => setShowPw(s => !s)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors">
@@ -128,7 +118,7 @@ export default function Login() {
               </div>
             )}
 
-            {(passwordRecovery || mode === 'create') && (
+            {passwordRecovery && (
               <input type={showPw ? 'text' : 'password'} value={confirm} onChange={e => setConfirm(e.target.value)}
                 placeholder="Repeat password" className="input-field" autoComplete="new-password" required />
             )}
@@ -142,17 +132,14 @@ export default function Login() {
             <button type="submit" disabled={busy}
               className="btn-primary w-full justify-center py-3 text-base disabled:opacity-40 disabled:cursor-not-allowed">
               {busy && <Loader2 size={16} className="animate-spin" />}
-              {passwordRecovery ? 'Save new password' : mode === 'create' ? 'Create password' : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
+              {passwordRecovery ? 'Save new password' : mode === 'forgot' ? 'Send reset link' : 'Sign in'}
             </button>
           </form>
 
           {!passwordRecovery && (
             <div className="mt-5 space-y-2 text-center text-xs">
               {mode === 'signin' ? (
-                <>
-                  <button type="button" onClick={() => switchMode('forgot')} className="block w-full text-slate-400 hover:text-white">Forgot password?</button>
-                  <button type="button" onClick={() => switchMode('create')} className="block w-full text-slate-500 hover:text-white">First time? Create the admin password</button>
-                </>
+                <button type="button" onClick={() => switchMode('forgot')} className="block w-full text-slate-400 hover:text-white">Forgot password?</button>
               ) : (
                 <button type="button" onClick={() => switchMode('signin')} className="inline-flex items-center gap-1 text-slate-400 hover:text-white"><ArrowLeft size={12} /> Back to sign in</button>
               )}

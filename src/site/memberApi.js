@@ -81,6 +81,33 @@ export async function loginWithCode(code) {
   return account
 }
 
+// "Continue with Google": the Google email must match the email on an approved application.
+export async function loginWithGoogleEmail(email) {
+  const wanted = String(email || '').trim().toLowerCase()
+  if (!wanted) throw new Error('Google did not share an email address.')
+  const { data: apps, error } = await supabase
+    .from('memberApplications')
+    .select('id, memberId, email, status')
+    .eq('status', 'approved')
+    .ilike('email', wanted)
+  fail(error, 'Could not check your Google account')
+  const app = (apps || []).find(a => String(a.email || '').trim().toLowerCase() === wanted)
+  if (!app) throw new Error('No member account uses this Google account. Log in with your member code, or sign up.')
+  let { data: account, error: e2 } = await supabase.from('memberAccounts').select('*').eq('applicationId', app.id).maybeSingle()
+  fail(e2, 'Could not check your Google account')
+  if (!account && app.memberId) {
+    const r = await supabase.from('memberAccounts').select('*').eq('memberId', app.memberId).maybeSingle()
+    fail(r.error, 'Could not check your Google account')
+    account = r.data
+  }
+  if (!account) throw new Error('Your application is approved but your account is not ready yet. Please contact the admin.')
+  if (account.status !== 'active') {
+    throw new Error(`This account has been deactivated${account.statusReason ? `: ${account.statusReason}` : '.'} Please contact the admin.`)
+  }
+  supabase.from('memberAccounts').update({ lastLoginAt: new Date().toISOString() }).eq('id', account.id).then(() => {})
+  return account
+}
+
 export async function getPortalData(memberId) {
   const [m, sh, sv, ys, inv, tx] = await Promise.all([
     supabase.from('saccoMembers').select('*').eq('id', memberId).maybeSingle(),
