@@ -3,20 +3,13 @@ import { Link } from 'react-router-dom'
 import { Megaphone, LogIn, Loader2, X, Clock } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
-import { toEmbedUrl } from './memberApi'
+import VideoFrame from './VideoFrame'
 import { supabase } from '../services/supabaseClient'
 
 const fmt = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
 
 function Video({ url }) {
-  const e = toEmbedUrl(url)
-  return (
-    <div className="s-video" style={{ marginTop: 12 }}>
-      {e.kind === 'iframe'
-        ? <iframe src={e.src} title="SACCO video" allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
-        : <video src={e.src} controls preload="metadata" playsInline />}
-    </div>
-  )
+  return <VideoFrame url={url} style={{ marginTop: 12 }} />
 }
 
 function Photos({ images, onOpen }) {

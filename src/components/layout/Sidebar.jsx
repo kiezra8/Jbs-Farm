@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { NavLink, Link, useNavigate } from 'react-router-dom'
+import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import {
   LayoutDashboard, Beef, Heart, Baby, Milk, Wheat, DollarSign,
   Users, BarChart3, FileText, Bell, Settings, LogOut, ChevronLeft,
-  ChevronRight, Activity, Menu, X, Building2, PiggyBank, UserCheck, Globe
+  ChevronRight, Activity, Menu, X, Building2, PiggyBank, UserCheck, Globe, MessageCircle
 } from 'lucide-react'
 import { useUIStore } from '../../store/useUIStore'
 import { useAuthStore } from '../../store/useAuthStore'
@@ -15,6 +15,7 @@ import { supabase } from '../../services/supabaseClient'
 const navItems = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { to: '/member-portal', icon: UserCheck, label: 'Member Management', badge: 'pending' },
+  { to: '/member-portal?tab=chat', icon: MessageCircle, label: 'Member Chat', badge: 'chat' },
   { to: '/animals', icon: Beef, label: 'Animals' },
   { to: '/health', icon: Heart, label: 'Health' },
   { to: '/breeding', icon: Baby, label: 'Breeding' },
@@ -36,18 +37,31 @@ export default function Sidebar() {
 
   const handleLogout = () => { logout(); navigate('/login') }
 
-  // New sign-ups waiting for approval
-  const [pending, setPending] = useState(0)
+  // New sign-ups waiting for approval, and member messages not yet read
+  const location = useLocation()
+  const [counts, setCounts] = useState({ pending: 0, chat: 0 })
   useEffect(() => {
     let alive = true
     const load = async () => {
-      const { count } = await supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
-      if (alive && typeof count === 'number') setPending(count)
+      const [a, c] = await Promise.all([
+        supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('chatMessages').select('id', { count: 'exact', head: true }).eq('sender', 'member').eq('readByAdmin', false),
+      ])
+      if (alive) setCounts({ pending: a.count || 0, chat: c.count || 0 })
     }
     load()
-    const t = setInterval(load, 60000)
-    return () => { alive = false; clearInterval(t) }
+    const t = setInterval(load, 30000)
+    const channel = supabase.channel('admin-sidebar-counts')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'chatMessages' }, load)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'memberApplications' }, load)
+      .subscribe()
+    return () => { alive = false; clearInterval(t); supabase.removeChannel(channel) }
   }, [])
+  const isItemActive = (to) => {
+    const [path, query] = to.split('?')
+    if (location.pathname !== path) return false
+    return (query || '') === location.search.replace(/^\?/, '')
+  }
 
   return (
     <>
@@ -120,20 +134,20 @@ export default function Sidebar() {
               key={to}
               to={to}
               onClick={() => setMobileMenu(false)}
-              className={({ isActive }) => 
-                `sidebar-link ${isActive ? 'active' : ''} ${sidebarCollapsed ? 'justify-center' : ''} ${isSubItem && !sidebarCollapsed ? 'ml-4 pl-3 border-l border-white/10 text-[13px]' : ''} ${!darkMode ? 'hover:bg-slate-100 hover:text-slate-950 text-slate-700 font-medium' : ''}`
+              className={() =>
+                `sidebar-link ${isItemActive(to) ? 'active' : ''} ${sidebarCollapsed ? 'justify-center' : ''} ${isSubItem && !sidebarCollapsed ? 'ml-4 pl-3 border-l border-white/10 text-[13px]' : ''} ${!darkMode ? 'hover:bg-slate-100 hover:text-slate-950 text-slate-700 font-medium' : ''}`
               }
               title={sidebarCollapsed ? label : undefined}
             >
               <div className="relative flex-shrink-0">
                 <Icon size={isSubItem ? 15 : 18} />
-                {badge === 'pending' && pending > 0 && sidebarCollapsed && (
-                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[10px] leading-4 text-center" style={{ color: '#fff' }}>{pending}</span>
+                {badge && counts[badge] > 0 && sidebarCollapsed && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-amber-500 text-[10px] leading-4 text-center" style={{ color: '#fff' }}>{counts[badge]}</span>
                 )}
               </div>
               {!sidebarCollapsed && <span className="truncate flex-1">{label}</span>}
-              {!sidebarCollapsed && badge === 'pending' && pending > 0 && (
-                <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-[11px] leading-5 text-center" style={{ color: '#fff' }} title={`${pending} sign-up${pending === 1 ? '' : 's'} waiting`}>{pending}</span>
+              {!sidebarCollapsed && badge && counts[badge] > 0 && (
+                <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-amber-500 text-[11px] leading-5 text-center" style={{ color: '#fff' }} title={badge === 'chat' ? 'Unread messages' : 'Sign-ups waiting'}>{counts[badge]}</span>
               )}
             </NavLink>
           ))}

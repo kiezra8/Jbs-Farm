@@ -3,6 +3,7 @@ import {
   UserCheck, UserX, KeyRound, Ban, RotateCcw, Trash2, MessageCircle, Globe, History, Search,
   Copy, Send, Loader2, Eye, Plus, RefreshCw, AlertTriangle, Phone, Megaphone, Clock, Square, Users,
 } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import Modal from '../../components/ui/Modal'
 import { useSaccoStore, findMatchingMember, cleanName } from '../../store/useSaccoStore'
 import { db } from '../../db/schema'
@@ -458,16 +459,16 @@ function ChatTab({ accounts, onUnread }) {
       <div className="glass-card p-3 space-y-2 md:max-h-[70vh] overflow-y-auto">
         <input className="input-field" placeholder="Start a chat: search member" value={q} onChange={e => setQ(e.target.value)} />
         {startable.map(a => (
-          <button key={a.id} className="w-full text-left p-2 rounded-xl hover:bg-white/5 text-sm text-slate-300 flex items-center gap-2" onClick={() => { setActive(a.memberId); setQ('') }}>
+          <button key={a.id} className="w-full text-left p-2 rounded-xl hover:bg-slate-500/10 text-sm flex items-center gap-2" onClick={() => { setActive(a.memberId); setQ('') }}>
             <Plus size={14} /> {a.memberName}
           </button>
         ))}
         {threads.length === 0 && !q && <p className="text-sm text-slate-500 p-2">No conversations yet.</p>}
         {threads.map(t => (
           <button key={t.memberId} onClick={() => setActive(t.memberId)}
-            className={`w-full text-left p-3 rounded-xl transition-colors ${active === t.memberId ? 'bg-green-500/15' : 'hover:bg-white/5'}`}>
+            className={`w-full text-left p-3 rounded-xl transition-colors ${active === t.memberId ? 'bg-green-500/15' : 'hover:bg-slate-500/10'}`}>
             <div className="flex justify-between gap-2">
-              <span className="text-white text-sm font-medium truncate">{nameOf(t.memberId)}</span>
+              <span className="text-sm font-semibold truncate">{nameOf(t.memberId)}</span>
               {t.unread > 0 && <span className="badge-green">{t.unread}</span>}
             </div>
             <p className="text-xs text-slate-500 truncate">{t.last.sender === 'admin' ? 'You: ' : ''}{t.last.body}</p>
@@ -480,18 +481,19 @@ function ChatTab({ accounts, onUnread }) {
           <div className="flex-1 flex items-center justify-center text-slate-500 text-sm p-8 text-center"><div><MessageCircle size={32} className="mx-auto mb-2 opacity-50" />Choose a conversation</div></div>
         ) : (
           <>
-            <div className="p-4 border-b border-white/10 text-white font-semibold">{nameOf(active)}</div>
+            <div className="p-4 border-b border-slate-500/20 font-semibold">{nameOf(active)}</div>
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               {thread.length === 0 && <p className="text-sm text-slate-500">No messages yet.</p>}
               {thread.map(m => (
-                <div key={m.id} className={`max-w-[78%] px-3 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words ${m.sender === 'admin' ? 'ml-auto bg-green-600 text-white' : 'bg-white/10 text-slate-200'}`}>
+                <div key={m.id} className={`max-w-[78%] px-3 py-2 rounded-2xl text-sm whitespace-pre-wrap break-words ${m.sender === 'admin' ? 'ml-auto' : ''}`}
+                  style={m.sender === 'admin' ? { background: '#15803d', color: '#ffffff' } : { background: 'rgba(100,116,139,0.14)' }}>
                   {m.body}
                   <div className="text-[10px] opacity-70 mt-1">{fmtDate(m.createdAt)}</div>
                 </div>
               ))}
               <div ref={bottomRef} />
             </div>
-            <form onSubmit={send} className="p-3 border-t border-white/10 flex gap-2">
+            <form onSubmit={send} className="p-3 border-t border-slate-500/20 flex gap-2">
               <input className="input-field flex-1" value={text} onChange={e => setText(e.target.value)} placeholder="Reply…" maxLength={2000} />
               <button className="btn-primary" disabled={!text.trim()}><Send size={16} /></button>
             </form>
@@ -929,7 +931,9 @@ function LogTab({ actions }) {
 // ─── Page ────────────────────────────────────────────────────────────────────
 export default function MemberPortalAdmin() {
   const { members, loadSaccoData } = useSaccoStore()
-  const [tab, setTab] = useState('applications')
+  const [params, setParams] = useSearchParams()
+  const tab = params.get('tab') || 'applications'
+  const setTab = (key) => setParams(key === 'applications' ? {} : { tab: key }, { replace: true })
   const [apps, setApps] = useState([])
   const [accounts, setAccounts] = useState([])
   const [actions, setActions] = useState([])
@@ -969,7 +973,7 @@ export default function MemberPortalAdmin() {
     <div className="space-y-6">
       <div className="page-header">
         <div>
-          <h1 className="page-title">Members Portal</h1>
+          <h1 className="page-title">Member Management</h1>
           <p className="text-slate-400 text-sm mt-1">Approve sign-ups, manage member codes, chat with members, post news and update the website.</p>
         </div>
         <div className="flex gap-2">

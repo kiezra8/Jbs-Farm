@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, PlayCircle, Images, CalendarDays, Megaphone } from 'lucide-react'
 import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES, DEFAULT_IMAGES } from './siteContent'
-import { listMedia, toEmbedUrl } from './memberApi'
+import { listMedia } from './memberApi'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
 import AboutSacco from './AboutSacco'
+import VideoFrame from './VideoFrame'
 
 function Carousel({ slides }) {
   const [index, setIndex] = useState(0)
@@ -90,14 +91,9 @@ export function MediaTabs() {
             ? <div className="s-card s-empty">SACCO videos will appear here soon.</div>
             : <div className="grid gap-4 md:grid-cols-2">
                 {videos.map(v => {
-                  const e = toEmbedUrl(v.url)
                   return (
                     <div key={v.id}>
-                      <div className="s-video">
-                        {e.kind === 'iframe'
-                          ? <iframe src={e.src} title={v.title} allow="accelerometer; encrypted-media; picture-in-picture" allowFullScreen loading="lazy" />
-                          : <video src={e.src} controls preload="metadata" />}
-                      </div>
+                      <VideoFrame url={v.url} title={v.title} />
                       <div className="s-product-name" style={{ fontSize: 15 }}>{v.title}</div>
                       {v.description && <div className="s-product-text">{v.description}</div>}
                     </div>
