@@ -12,21 +12,28 @@ export default defineConfig({
       manifest: {
         name: "JB's Team 100 Modern Farmers SACCO",
         short_name: "JB's Team 100",
-        description: "JB's Team 100 Modern Farmers SACCO",
+        description: "Save, own shares and invest in dairy farming with JB's Team 100 Modern Farmers SACCO. Fresh milk, yoghurt, manure and feeds from our farm.",
+        id: '/',
+        scope: '/',
         theme_color: '#0b5e35',
         background_color: '#ffffff',
         start_url: '/',
         display: 'standalone',
+        orientation: 'portrait',
+        lang: 'en',
+        categories: ['finance', 'business', 'food'],
         icons: [
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' }
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'maskable-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
+          { src: 'maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
         ]
       },
       workbox: {
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
-        // sitemap.xml / robots.txt must come from the server, not the app shell
-        navigateFallbackDenylist: [/^\/sitemap\.xml$/, /^\/robots\.txt$/],
+        // sitemap.xml, robots.txt and the Android app link file must come from the server, not the app shell
+        navigateFallbackDenylist: [/^\/sitemap\.xml$/, /^\/robots\.txt$/, /^\/\.well-known\//],
         runtimeCaching: [
           {
             urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

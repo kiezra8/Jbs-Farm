@@ -41,4 +41,4 @@ const wanted = isPublic ? [...PUBLIC_FIRST_IMAGES, ...(path === '/' || path.star
 Promise.race([
   Promise.all([...wanted.map(loadImage), document.fonts ? document.fonts.ready : null]),
   new Promise((r) => setTimeout(r, 6000)), // never wait longer than 6 seconds on a slow connection
-]).then(() => requestAnimationFrame(hideSplash))
+]).then(hideSplash)

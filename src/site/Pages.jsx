@@ -72,6 +72,18 @@ export function About() {
       <div style={{ marginTop: 28 }}>
         <AboutSacco showIntro={false} showMoreLink={false} />
       </div>
+      <h2 className="s-h2" style={{ marginTop: 28 }}>Find us</h2>
+      <div className="s-card" style={{ padding: 6, marginTop: 12, maxWidth: 560 }}>
+        <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent('Kisakye Plaza, Kiwatule Ntinda Road, Kampala')}`} target="_blank" rel="noreferrer"
+          className="flex gap-3 items-center" style={{ padding: 12, textDecoration: 'none' }}>
+          <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><MapPin size={18} className="s-green" /></span>
+          <span><span className="s-muted" style={{ display: 'block', fontSize: 12 }}>Location</span><span className="s-ink" style={{ fontSize: 15 }}>{CONTACT.location}</span></span>
+        </a>
+        <a href={`tel:+256${CONTACT.phone.replace(/\D/g, '').replace(/^0/, '')}`} className="flex gap-3 items-center" style={{ padding: 12, textDecoration: 'none' }}>
+          <span style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}><Phone size={18} className="s-green" /></span>
+          <span><span className="s-muted" style={{ display: 'block', fontSize: 12 }}>Phone</span><span className="s-link" style={{ fontSize: 15 }}>{CONTACT.phone}</span></span>
+        </a>
+      </div>
       <div className="flex flex-wrap gap-2" style={{ marginTop: 18 }}>
         <Link to="/products" className="s-btn s-btn-ghost">See our farm products</Link>
         <Link to="/membership" className="s-btn s-btn-ghost">How to join</Link>
@@ -93,9 +105,9 @@ export function ProductsIndex() {
       <div className="s-card" style={{ marginTop: 24, padding: 16, display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ flex: 1, minWidth: 200 }}>
           <div className="s-ink" style={{ fontWeight: 700 }}>Want to order?</div>
-          <div className="s-muted" style={{ fontSize: 13.5 }}>{member ? 'Send us a message with what you need.' : 'Members can order in the app chat. Everyone else can reach us through the contact page.'}</div>
+          <div className="s-muted" style={{ fontSize: 13.5 }}>{member ? 'Send us a message with what you need.' : 'Members can order in the app chat. Everyone else can call us: see our details on the About us page.'}</div>
         </div>
-        <Link to={member ? '/chat' : '/contact'} className="s-btn s-btn-primary"><MessageCircle size={17} /> {member ? 'Open chat' : 'Contact us'}</Link>
+        <Link to={member ? '/chat' : '/about'} className="s-btn s-btn-primary"><MessageCircle size={17} /> {member ? 'Open chat' : 'Contact us'}</Link>
       </div>
     </div>
   )
@@ -122,7 +134,7 @@ export function ProductDetail() {
           <ul style={{ marginTop: 8, padding: 0, listStyle: 'none' }}>
             {p.uses.map(u => <li key={u} className="s-ink flex items-center gap-2" style={{ fontSize: 14.5, marginTop: 6 }}><CheckCircle2 size={17} className="s-green" /> {u}</li>)}
           </ul>
-          <Link to={member ? '/chat' : '/contact'} className="s-btn s-btn-primary" style={{ marginTop: 18 }}>
+          <Link to={member ? '/chat' : '/about'} className="s-btn s-btn-primary" style={{ marginTop: 18 }}>
             <MessageCircle size={17} /> {member ? `Order ${p.name.toLowerCase()} in chat` : `Ask about ${p.name.toLowerCase()}`}
           </Link>
         </div>
@@ -225,6 +237,35 @@ export function Contact() {
         <Link to={member ? '/chat' : '/account?view=code'} className="s-btn s-btn-primary"><MessageCircle size={17} /> {member ? 'Open chat' : 'Log in'}</Link>
       </div>
       <JoinBanner />
+    </div>
+  )
+}
+
+// Privacy policy (required for the Google Play listing)
+export function Privacy() {
+  useTop()
+  const H = ({ children }) => <h2 className="s-h2" style={{ marginTop: 22, fontSize: 18 }}>{children}</h2>
+  const P = ({ children }) => <p className="s-muted" style={{ fontSize: 14.5, marginTop: 6, lineHeight: 1.6 }}>{children}</p>
+  return (
+    <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28, maxWidth: 760 }}>
+      <PageHead title="Privacy policy">How JB's Team 100 Modern Farmers SACCO collects, uses and protects your information. Last updated 13 December 2026.</PageHead>
+      <H>Information we collect</H>
+      <P>When you apply to become a member we collect your full name, phone number, email address (optional), national ID number, date of birth, gender, address, occupation and a photo of you, together with your next of kin's name, phone number, relationship, national ID number and photo.</P>
+      <P>For members we also keep records of savings, shares, investment club contributions and other SACCO transactions, the savings plans you create, and the messages you send in the app chat. If you sign in with Google we receive only your name and email address from Google.</P>
+      <H>How we use it</H>
+      <P>We use this information only to review membership applications, identify members, keep accurate savings and share records, prepare statements, reply to your messages and share SACCO news with members. We do not sell your information and we do not use it for advertising.</P>
+      <H>Who can see it</H>
+      <P>Your details and records are seen only by you and by the SACCO's authorised administrators. Information is shared with others only when the law requires it.</P>
+      <H>How it is stored and protected</H>
+      <P>Information is stored securely with our cloud database provider (Supabase) and sent over encrypted connections. Access to member records is limited to the SACCO's administrators.</P>
+      <H>How long we keep it</H>
+      <P>We keep member records for as long as you are a member and afterwards for as long as the law and SACCO rules require. Declined applications are deleted when they are no longer needed.</P>
+      <H>Your rights</H>
+      <P>Under Uganda's Data Protection and Privacy Act, 2019 you may ask to see the information we hold about you, ask us to correct it, or ask us to delete it where the law allows. To do so, call us on {CONTACT.phone} or visit us at {CONTACT.location}.</P>
+      <H>Children</H>
+      <P>Membership is for adults. We do not knowingly collect information from children.</P>
+      <H>Changes</H>
+      <P>If we change this policy we will update this page and the date above.</P>
     </div>
   )
 }

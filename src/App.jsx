@@ -26,7 +26,7 @@ import MemberPortalAdmin from './pages/MemberPortalAdmin'
 // Public website + member portal
 import SiteLayout from './site/SiteLayout'
 import SiteHome from './site/Home'
-import { About, ProductsIndex, ProductDetail, Membership, Gallery, Contact } from './site/Pages'
+import { About, ProductsIndex, ProductDetail, Membership, Gallery, Privacy } from './site/Pages'
 import SiteNews from './site/News'
 import SeoManager from './site/SeoManager'
 import SiteChat from './site/Chat'
@@ -98,7 +98,8 @@ function App() {
           <Route path="/products/:slug" element={<ProductDetail />} />
           <Route path="/membership" element={<Membership />} />
           <Route path="/gallery" element={<Gallery />} />
-          <Route path="/contact" element={<Contact />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/contact" element={<Navigate to="/about" replace />} />
           <Route path="/news" element={<SiteNews />} />
           <Route path="/chat" element={<SiteChat />} />
           <Route path="/account" element={<SiteAccount />} />

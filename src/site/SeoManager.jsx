@@ -44,7 +44,7 @@ export default function SeoManager() {
     setMeta('name', 'twitter:description', page.description)
     setMeta('name', 'twitter:image', image)
     setLink('canonical', url)
-    const ld = [organizationJsonLd(base)]
+    const ld = [organizationJsonLd(base, !!page.withContact)]
     if (page.breadcrumb) ld.push(breadcrumbJsonLd(base, page.breadcrumb))
     setJsonLd(ld)
   }, [pathname])

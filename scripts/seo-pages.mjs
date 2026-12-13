@@ -39,7 +39,7 @@ function headFor(page, noindex) {
   ]
   if (url) tags.push(`<meta property="og:url" content="${esc(url)}" />`, `<link rel="canonical" href="${esc(url)}" />`)
   if (!noindex) {
-    const ld = [organizationJsonLd(SITE_URL)]
+    const ld = [organizationJsonLd(SITE_URL, !!page.withContact)]
     if (page.breadcrumb && SITE_URL) ld.push(breadcrumbJsonLd(SITE_URL, page.breadcrumb))
     tags.push(`<script type="application/ld+json" id="seo-jsonld">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`)
   }

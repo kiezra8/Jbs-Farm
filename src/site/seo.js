@@ -32,7 +32,8 @@ export const SEO_PAGES = [
     title: `About us | ${SITE_NAME}`,
     description: "Who we are: a Kampala savings and credit cooperative for modern farmers offering monthly savings, shares, an investment club in dairy cows, and farm produce.",
     h1: "About JB's Team 100 Modern Farmers SACCO",
-    intro: ABOUT.intro,
+    intro: `${ABOUT.intro} Find us at ${CONTACT.location}. Phone ${CONTACT.phone}.`,
+    withContact: true,
     priority: '0.8',
   },
   {
@@ -61,12 +62,12 @@ export const SEO_PAGES = [
     priority: '0.6',
   },
   {
-    path: '/contact',
-    title: `Contact us | ${SITE_NAME}`,
-    description: `Get in touch with JB's Team 100 Modern Farmers SACCO, ${CONTACT.location}. Ask about membership or order farm products.`,
-    h1: 'Contact us',
-    intro: `JB's Team 100 Modern Farmers SACCO, ${CONTACT.location}.`,
-    priority: '0.6',
+    path: '/privacy',
+    title: `Privacy policy | ${SITE_NAME}`,
+    description: "How JB's Team 100 Modern Farmers SACCO collects, uses and protects members' information.",
+    h1: 'Privacy policy',
+    intro: "How JB's Team 100 Modern Farmers SACCO collects, uses and protects members' information, and how to ask to see, correct or delete it.",
+    priority: '0.3',
   },
 ]
 
@@ -85,7 +86,8 @@ export function seoForPath(path) {
   return { path: clean, title: SITE_NAME, description: SEO_PAGES[0].description, noindex: true }
 }
 
-export function organizationJsonLd(siteUrl) {
+// withContact: the address and phone are published only with the About page.
+export function organizationJsonLd(siteUrl, withContact = false) {
   const abs = (u) => (u.startsWith('http') ? u : `${siteUrl}${u}`)
   const org = {
     '@context': 'https://schema.org',
@@ -95,11 +97,13 @@ export function organizationJsonLd(siteUrl) {
     url: siteUrl || undefined,
     logo: siteUrl ? abs('/site/jbs-emblem.png') : undefined,
     description: SEO_PAGES[0].description,
-    address: { '@type': 'PostalAddress', addressLocality: 'Kampala', addressCountry: 'UG' },
     areaServed: 'Uganda',
   }
-  if (CONTACT.phone) org.telephone = CONTACT.phone
-  if (CONTACT.email) org.email = CONTACT.email
+  if (withContact) {
+    org.address = { '@type': 'PostalAddress', streetAddress: 'Kisakye Plaza, Kiwatule–Ntinda Road', addressLocality: 'Kampala', addressCountry: 'UG' }
+    if (CONTACT.phone) org.telephone = `+256${CONTACT.phone.replace(/\D/g, '').replace(/^0/, '')}`
+    if (CONTACT.email) org.email = CONTACT.email
+  }
   return org
 }
 

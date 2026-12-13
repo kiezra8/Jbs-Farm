@@ -93,8 +93,8 @@ export const productBySlug = (slug) => PRODUCTS.find(p => p.key === slug) || nul
 
 // Fill these in to show them on the Contact page. Empty values are hidden.
 export const CONTACT = {
-  location: 'Kampala, Uganda',
-  phone: '',      // e.g. '+256 7XX XXX XXX'
+  location: 'Kisakye Plaza, Kiwatule–Ntinda Road, Kampala',
+  phone: '0792 505 557',
   whatsapp: '',   // digits with country code, e.g. '2567XXXXXXXX'
   email: '',
   hours: '',      // e.g. 'Monday – Saturday, 8:00am – 5:00pm'
