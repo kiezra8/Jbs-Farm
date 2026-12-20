@@ -99,25 +99,6 @@ export default function SiteLayout() {
         <Outlet />
       </main>
 
-      {pathname !== '/chat' && <footer className="s-footer">
-        <div className="s-wrap">
-          <div className="flex items-center gap-2.5">
-            <img src="/site/jbs-emblem.png" alt="" width="36" height="36" />
-            <div>
-              <div className="s-brand-name" style={{ fontSize: 15 }}>{SACCO_NAME}</div>
-              <div className="s-brand-sub">Modern Farmers SACCO</div>
-            </div>
-          </div>
-          <nav className="s-footer-links" aria-label="Footer">
-            <Link to="/products">Farm products</Link>
-            {PRODUCTS.map(p => <Link key={p.key} to={`/products/${p.key}`}>{p.name}</Link>)}
-            <Link to="/membership">Become a member</Link>
-            <Link to="/gallery">Life at the SACCO</Link>
-            <Link to="/privacy">Privacy policy</Link>
-          </nav>
-          <div className="s-muted" style={{ fontSize: 12, marginTop: 14 }}>© {new Date().getFullYear()} {SACCO_NAME}.</div>
-        </div>
-      </footer>}
 
       <nav className="s-bottomnav" aria-label="Main">
         <div className="s-bottomnav-inner">

@@ -70,7 +70,7 @@ export function About() {
         })}
       </div>
       <div style={{ marginTop: 28 }}>
-        <AboutSacco showIntro={false} showMoreLink={false} />
+        <AboutSacco showIntro={false} showMoreLink={false} largeLeaders />
       </div>
       <h2 className="s-h2" style={{ marginTop: 28 }}>Find us</h2>
       <div className="s-card" style={{ padding: 6, marginTop: 12, maxWidth: 560 }}>
@@ -142,7 +142,7 @@ export function ProductDetail() {
       <h2 className="s-h2" style={{ marginTop: 32, fontSize: 20 }}>Other products</h2>
       <div className="grid grid-cols-3 gap-3" style={{ marginTop: 12 }}>
         {others.map(o => (
-          <Link key={o.key} to={`/products/${o.key}`} className="s-product" style={{ textDecoration: 'none' }}>
+          <Link key={o.key} to={`/chat?order=${o.key}`} className="s-product" style={{ textDecoration: 'none' }}>
             <div className="s-product-card" style={{ aspectRatio: '1 / 1' }}><img src={o.image} alt={o.name} loading="lazy" /></div>
             <div className="s-product-name" style={{ fontSize: 15 }}>{o.name}</div>
           </Link>

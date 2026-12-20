@@ -9,7 +9,7 @@ function VideoThumb({ video, onOpen }) {
   const e = toEmbedUrl(video.url)
   return (
     <button type="button" onClick={onOpen} style={{ display: 'block', width: '100%', padding: 0, border: 0, background: 'none', cursor: 'pointer', textAlign: 'left' }} aria-label={`Play ${video.title}`}>
-      <div style={{ position: 'relative', aspectRatio: '2 / 1', borderRadius: 16, overflow: 'hidden', background: '#17241c' }}>
+      <div style={{ position: 'relative', aspectRatio: '16 / 10', borderRadius: 16, overflow: 'hidden', background: '#17241c' }}>
         {e.thumb
           ? <img src={e.thumb} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
           : e.kind === 'video'

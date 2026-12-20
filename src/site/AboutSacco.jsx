@@ -4,8 +4,30 @@ import { Quote } from 'lucide-react'
 import { listLeaders } from './contentApi'
 import { ABOUT } from './siteContent'
 
-function LeaderCard({ leader }) {
+function LeaderCardLarge({ leader, initials }) {
+  return (
+    <figure className="s-leader-lg" style={{ margin: 0 }}>
+      <div className="s-leader-lg-band" />
+      <div className="s-leader-lg-body">
+        {leader.photoUrl
+          ? <img className="s-leader-lg-photo" src={leader.photoUrl} alt={`${leader.name || leader.label}, ${leader.label} of JB's Team 100 Modern Farmers SACCO`} loading="lazy" />
+          : <div className="s-leader-lg-photo s-leader-initials" style={{ fontSize: 46 }}>{initials}</div>}
+        <span className="s-leader-lg-role">{leader.label}</span>
+        {leader.name && <figcaption className="s-leader-lg-name">{leader.name}</figcaption>}
+        {leader.message && (
+          <blockquote className="s-leader-lg-quote">
+            <Quote size={22} className="s-green" style={{ opacity: 0.45 }} />
+            <p>{leader.message}</p>
+          </blockquote>
+        )}
+      </div>
+    </figure>
+  )
+}
+
+function LeaderCard({ leader, large }) {
   const initials = (leader.name || leader.label).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase()
+  if (large) return <LeaderCardLarge leader={leader} initials={initials} />
   return (
     <figure className="s-card s-leader" style={{ margin: 0 }}>
       {leader.photoUrl
@@ -24,7 +46,7 @@ function LeaderCard({ leader }) {
 }
 
 /** "About the SACCO": short intro + chairman, manager and secretary. */
-export default function AboutSacco({ showIntro = true, headingLevel = 'h2', showMoreLink = true }) {
+export default function AboutSacco({ showIntro = true, headingLevel = 'h2', showMoreLink = true, largeLeaders = false }) {
   const [leaders, setLeaders] = useState([])
   useEffect(() => { listLeaders().then(setLeaders) }, [])
   const shown = leaders.filter(l => l.name || l.message || l.photoUrl)
@@ -40,7 +62,7 @@ export default function AboutSacco({ showIntro = true, headingLevel = 'h2', show
       {shown.length > 0 && (
         <>
           <div className="s-kicker" style={{ marginTop: 18 }}>Our leadership</div>
-          <div className="s-leaders">{shown.map(l => <LeaderCard key={l.role} leader={l} />)}</div>
+          <div className={largeLeaders ? 's-leaders-lg' : 's-leaders'}>{shown.map(l => <LeaderCard key={l.role} leader={l} large={largeLeaders} />)}</div>
         </>
       )}
     </div>

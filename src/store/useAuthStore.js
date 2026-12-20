@@ -72,7 +72,7 @@ export const useAuthStore = create(
         try { role = await fetchStaffRole(data.user.id) } catch (e) { await supabase.auth.signOut(); throw e }
         if (!role) {
           await supabase.auth.signOut()
-          throw new Error(`${cleanEmail} has no active staff role. In Supabase, run roles.sql with this email.`)
+          throw new Error(`${cleanEmail} has no active staff role. In Supabase, open Table Editor → profiles and tick active on this email.`)
         }
         set({ isAuthenticated: true, user: staffUser(role) })
         return true

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { Send, MessageCircle, LogIn, Loader2 } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Send, MessageCircle, LogIn, Loader2, ShoppingBasket, X } from 'lucide-react'
+import { productBySlug } from './siteContent'
 import { useMemberSession } from './useMemberSession'
 import { listMessages, sendMessage, markChatRead, subscribeChat } from './memberApi'
 import { useAuthStore } from '../store/useAuthStore'
@@ -13,8 +14,38 @@ export default function Chat() {
   return isAdmin ? <AdminChat /> : <MemberChat />
 }
 
+// Shown in the chat when someone taps a farm product: send an order in one tap.
+function OrderCard({ product, onSend, onClose, sending }) {
+  const [qty, setQty] = useState('')
+  const [note, setNote] = useState('')
+  const submit = (e) => {
+    e.preventDefault()
+    onSend(`ORDER: ${product.name}\nQuantity: ${qty.trim()}${note.trim() ? `\nNote: ${note.trim()}` : ''}`)
+  }
+  return (
+    <form onSubmit={submit} className="s-card" style={{ padding: 12, margin: '10px 0 4px', display: 'grid', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <img src={product.image} alt="" style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="s-ink" style={{ fontWeight: 700, fontSize: 16 }}>Order {product.name}</div>
+          <div className="s-muted" style={{ fontSize: 13 }}>{product.short}</div>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close order" style={{ background: 'none', border: 0, cursor: 'pointer', padding: 6 }} className="s-muted"><X size={18} /></button>
+      </div>
+      <input className="s-input" value={qty} onChange={e => setQty(e.target.value)} placeholder="How much? e.g. 5 litres, 2 bags" required />
+      <input className="s-input" value={note} onChange={e => setNote(e.target.value)} placeholder="Delivery place or note (optional)" />
+      <button className="s-btn s-btn-primary" disabled={!qty.trim() || sending}>
+        {sending ? <Loader2 size={17} className="s-spin" /> : <ShoppingBasket size={17} />} Order
+      </button>
+    </form>
+  )
+}
+
 function MemberChat() {
   const { member } = useMemberSession()
+  const [params, setParams] = useSearchParams()
+  const orderProduct = productBySlug(params.get('order') || '')
+  const closeOrder = () => setParams({}, { replace: true })
   const [messages, setMessages] = useState([])
   const [text, setText] = useState('')
   const [error, setError] = useState('')
@@ -48,12 +79,21 @@ function MemberChat() {
           <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
             <MessageCircle size={26} className="s-green" />
           </div>
-          <div className="s-h2" style={{ marginTop: 12, fontSize: 20 }}>Chat with the SACCO admin</div>
-          <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>Log in with your member code to send and receive messages.</p>
+          <div className="s-h2" style={{ marginTop: 12, fontSize: 20 }}>{orderProduct ? `Order ${orderProduct.name}` : 'Chat with the SACCO admin'}</div>
+          <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>{orderProduct ? 'Log in with your member code to place your order in the chat.' : 'Log in with your member code to send and receive messages.'}</p>
           <Link to="/account" className="s-btn s-btn-primary" style={{ marginTop: 16 }}><LogIn size={17} /> Log in</Link>
         </div>
       </div>
     )
+  }
+
+  const sendOrder = async (body) => {
+    setSending(true)
+    try {
+      await sendMessage(member.memberId, 'member', body)
+      closeOrder()
+      await load()
+    } catch (err) { setError(err.message) } finally { setSending(false) }
   }
 
   const send = async (e) => {
@@ -85,6 +125,7 @@ function MemberChat() {
         <div ref={bottomRef} />
       </div>
       {error && <div className="s-alert s-alert-error" style={{ marginBottom: 8 }}>{error}</div>}
+      {orderProduct && <OrderCard product={orderProduct} onSend={sendOrder} onClose={closeOrder} sending={sending} />}
       <form className="s-chat-input" onSubmit={send}>
         <input className="s-input" value={text} onChange={e => setText(e.target.value)} placeholder="Type a message…" maxLength={2000} />
         <button className="s-btn s-btn-primary" disabled={!text.trim() || sending} aria-label="Send"><Send size={18} /></button>

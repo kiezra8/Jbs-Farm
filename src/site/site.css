@@ -239,3 +239,15 @@ img.img-broken { visibility: hidden; }
 /* Video cards: full width on phones (wide and short), 2 per row on wide screens */
 .jbs-site .s-video-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 @media (min-width: 768px) { .jbs-site .s-video-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+
+/* Large leadership cards (About us page) */
+.jbs-site .s-leaders-lg { display: grid; grid-template-columns: 1fr; gap: 18px; margin-top: 12px; }
+@media (min-width: 760px) { .jbs-site .s-leaders-lg { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.jbs-site .s-leader-lg { position: relative; overflow: hidden; border-radius: 22px; background: #fff; border: 1px solid var(--s-line); box-shadow: 0 10px 30px rgba(23, 36, 28, 0.10); display: flex; flex-direction: column; }
+.jbs-site .s-leader-lg-band { height: 96px; background: linear-gradient(135deg, var(--s-green-700), #0b5e35 55%, var(--s-brown)); }
+.jbs-site .s-leader-lg-body { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 22px 24px; margin-top: -78px; flex: 1; }
+.jbs-site .s-leader-lg-photo { width: 156px; height: 156px; border-radius: 50%; object-fit: cover; border: 6px solid #fff; box-shadow: 0 10px 26px rgba(23, 36, 28, 0.22); background: var(--s-green-100); }
+.jbs-site .s-leader-lg-role { margin-top: 14px; padding: 5px 14px; border-radius: 999px; background: var(--s-brown-100); color: var(--s-brown) !important; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.jbs-site .s-leader-lg-name { margin-top: 8px; font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 22px; color: var(--s-ink) !important; line-height: 1.2; }
+.jbs-site .s-leader-lg-quote { margin: 16px 0 0; padding: 14px 16px 16px; border-radius: 16px; background: var(--s-green-100); display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.jbs-site .s-leader-lg-quote p { font-size: 15px; line-height: 1.65; font-style: italic; color: var(--s-ink) !important; margin: 0; }

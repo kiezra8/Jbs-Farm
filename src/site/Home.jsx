@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, PlayCircle, Images, CalendarDays, Megaphone } from 'lucide-react'
-import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES, DEFAULT_IMAGES } from './siteContent'
+import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES } from './siteContent'
 import { listMedia } from './memberApi'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
@@ -58,22 +58,60 @@ function Carousel({ slides }) {
   )
 }
 
-export function MediaTabs({ videoLimit }) {
+// SACCO status: the admin's news posts, while they are still showing (members only)
+function SaccoStatus() {
+  const { member } = useMemberSession()
+  const [items, setItems] = useState(null)
+  useEffect(() => {
+    if (!member) return
+    listActiveNews().then(setItems).catch(() => setItems([]))
+  }, [member?.memberId])
+  if (!member) {
+    return (
+      <div className="s-card s-empty">
+        SACCO status updates are for members.
+        <div style={{ marginTop: 12 }}><Link to="/account" className="s-btn s-btn-primary">Log in</Link></div>
+      </div>
+    )
+  }
+  if (items === null) return <div className="s-card s-empty">Loading…</div>
+  if (items.length === 0) return <div className="s-card s-empty">No SACCO status updates right now.</div>
+  return (
+    <div className="grid gap-3 md:grid-cols-2">
+      {items.map(n => (
+        <Link key={n.id} to="/news" className="s-card" style={{ padding: 14, display: 'flex', gap: 12, textDecoration: 'none' }}>
+          {n.images?.[0]?.url
+            ? <img src={n.images[0].url} alt="" style={{ width: 72, height: 72, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
+            : <div style={{ width: 44, height: 44, borderRadius: 12, background: 'var(--s-brown-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>{n.mediaType === 'video' ? <PlayCircle size={20} className="s-brown" /> : <Megaphone size={20} className="s-brown" />}</div>}
+          <div style={{ minWidth: 0 }}>
+            <div className="s-ink" style={{ fontWeight: 700, fontSize: 15 }}>{n.title}</div>
+            <div className="s-brown" style={{ fontSize: 12, fontWeight: 600, marginTop: 1 }}>{new Date(n.visibleFrom || n.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div>
+            <div className="s-muted" style={{ fontSize: 13.5, marginTop: 3, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>{n.body || (n.mediaType === 'video' ? 'New video' : 'New photos')}</div>
+          </div>
+        </Link>
+      ))}
+    </div>
+  )
+}
+
+export function MediaTabs({ videoLimit, statusTab = false }) {
   const [params] = useSearchParams()
-  const [tab, setTab] = useState(['videos', 'images', 'activities'].includes(params.get('tab')) ? params.get('tab') : 'videos')
+  const thirdKey = statusTab ? 'status' : 'activities'
+  const [tab, setTab] = useState(['videos', 'images', thirdKey].includes(params.get('tab')) ? params.get('tab') : 'videos')
   const [media, setMedia] = useState([])
   useEffect(() => { listMedia().then(setMedia) }, [])
 
   const videos = media.filter(m => m.type === 'video')
   const images = media.filter(m => m.type === 'image')
   const activities = media.filter(m => m.type === 'activity')
-  const shownImages = images.length ? images : DEFAULT_IMAGES
   const shownActivities = activities.length ? activities : DEFAULT_ACTIVITIES
 
   const tabs = [
     { key: 'videos', label: 'Videos', icon: PlayCircle },
     { key: 'images', label: 'Images', icon: Images },
-    { key: 'activities', label: 'Activities', icon: CalendarDays },
+    statusTab
+      ? { key: 'status', label: 'SACCO status', icon: Megaphone }
+      : { key: 'activities', label: 'Activities', icon: CalendarDays },
   ]
 
   return (
@@ -93,9 +131,10 @@ export function MediaTabs({ videoLimit }) {
             : <VideoGrid videos={videos} limit={videoLimit} />
         )}
 
-        {tab === 'images' && (
-          <div className="s-gallery">
-            {shownImages.map((m, i) => (
+        {tab === 'images' && (images.length === 0
+          ? <div className="s-card s-empty">SACCO photos will appear here soon.</div>
+          : <div className="s-gallery">
+            {images.map((m, i) => (
               <figure key={m.id || i} style={{ margin: 0 }}>
                 <img src={m.url} alt={m.title} loading="lazy" />
                 <figcaption className="s-product-text" style={{ marginTop: 5 }}>{m.title}</figcaption>
@@ -103,6 +142,8 @@ export function MediaTabs({ videoLimit }) {
             ))}
           </div>
         )}
+
+        {tab === 'status' && <SaccoStatus />}
 
         {tab === 'activities' && (
           <div className="grid gap-3 md:grid-cols-2">
@@ -129,7 +170,7 @@ export function ProductGrid() {
   return (
     <div className="s-products">
       {PRODUCTS.map(p => (
-        <Link key={p.key} to={`/products/${p.key}`} className="s-product" style={{ textDecoration: 'none' }}>
+        <Link key={p.key} to={`/chat?order=${p.key}`} className="s-product" style={{ textDecoration: 'none' }}>
           <div className="s-product-card"><img src={p.image} alt={p.name} loading="lazy" /></div>
           <div className="s-product-name">{p.name}</div>
           <div className="s-product-text">{p.short}</div>
@@ -192,7 +233,7 @@ export default function Home() {
           <h2 className="s-h2">Life at the SACCO</h2>
           <Link to="/gallery" className="s-link">See all</Link>
         </div>
-        <MediaTabs videoLimit={4} />
+        <MediaTabs videoLimit={4} statusTab />
       </div>
 
       <div className="s-section">
