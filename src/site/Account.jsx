@@ -215,7 +215,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
     try {
       await signIn(email, password) // the admin's Account view takes over
     } catch (x) {
-      setError(/confirm your email/i.test(x.message) ? x.message : 'Wrong email or password.')
+      setError(x.message || 'Sign-in failed. Please try again.')
     } finally { setBusy(false) }
   }
 
@@ -284,7 +284,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
 
 function AdminAccount() {
   const navigate = useNavigate()
-  const { logout } = useAuthStore()
+  const { logout, user } = useAuthStore()
   const [pending, setPending] = useState(0)
   useEffect(() => {
     supabase.from('memberApplications').select('id', { count: 'exact', head: true }).eq('status', 'pending')
@@ -295,7 +295,7 @@ function AdminAccount() {
   return (
     <div style={{ maxWidth: 440, margin: '0 auto' }}>
       <h1 className="s-h2">Account</h1>
-      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>Admin</div>
+      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>{user?.name || 'Admin'}</div>
       <div className="grid gap-3" style={{ marginTop: 16 }}>
         <Link to="/dashboard" className="s-card" style={row}>
           <span style={iconBox('var(--s-green-100)')}><LayoutDashboard size={21} className="s-green" /></span>

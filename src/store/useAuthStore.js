@@ -2,9 +2,18 @@ import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
 
-// The admin is the Supabase login that carries role "admin" in its app metadata.
-// That role is set only in the database (see supabase/admin_role.sql) and users cannot change it themselves.
-const isAdminUser = (user) => user?.app_metadata?.role === 'admin'
+// Staff (ADMIN, CHAIRMAN, MANAGER, SECRETARY) each have a row in the Supabase table "profiles"
+// (see supabase/roles.sql). Roles live only in the database, never in this code.
+const ROLE_LABELS = { ADMIN: 'Admin', CHAIRMAN: 'Chairman', MANAGER: 'Manager', SECRETARY: 'Secretary' }
+async function fetchStaffRole(userId) {
+  const { data, error } = await supabase.from('profiles').select('role, active').eq('id', userId).maybeSingle()
+  if (error) {
+    if (/profiles|relation|schema cache/i.test(error.message)) throw new Error('Staff roles are not set up yet: run supabase/roles.sql in the Supabase SQL Editor.')
+    throw new Error(error.message)
+  }
+  return data && data.active ? data.role : null
+}
+const staffUser = (role) => ({ name: ROLE_LABELS[role] || 'Staff', role })
 
 let authListener = null
 
@@ -22,7 +31,9 @@ export const useAuthStore = create(
       initAuth: async () => {
         const apply = async (session) => {
           const email = session?.user?.email
-          if (session && !isAdminUser(session.user)) {
+          let role = null
+          if (session) { try { role = await fetchStaffRole(session.user.id) } catch { role = null } }
+          if (session && !role) {
             // Not the admin: keep only the verified Google email so the website can open that member's portal
             const isGoogle = session.user?.app_metadata?.provider === 'google'
             await supabase.auth.signOut()
@@ -31,7 +42,7 @@ export const useAuthStore = create(
           }
           set({
             isAuthenticated: !!session,
-            user: session ? { name: 'Admin', role: 'admin' } : null,
+            user: session ? staffUser(role) : null,
             authReady: true,
           })
         }
@@ -47,17 +58,23 @@ export const useAuthStore = create(
       },
 
       signIn: async (email, password) => {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: String(email || '').trim(), password })
+        const cleanEmail = String(email || '').toLowerCase().trim()
+        const cleanPass = String(password || '').trim()
+        if (!cleanEmail) throw new Error('Please enter your email address.')
+        if (!cleanPass) throw new Error('Please enter your password.')
+        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass })
         if (error) {
           if (/not confirmed/i.test(error.message)) throw new Error('Confirm your email first: open the link Supabase sent to your inbox.')
-          if (/invalid login credentials/i.test(error.message)) throw new Error('Wrong email or password.')
+          if (/invalid login credentials/i.test(error.message)) throw new Error('Incorrect email or password.')
           throw new Error(error.message)
         }
-        if (!isAdminUser(data.user)) {
+        let role = null
+        try { role = await fetchStaffRole(data.user.id) } catch (e) { await supabase.auth.signOut(); throw e }
+        if (!role) {
           await supabase.auth.signOut()
-          throw new Error('Wrong email or password.')
+          throw new Error(`${cleanEmail} has no active staff role. In Supabase, run roles.sql with this email.`)
         }
-        set({ isAuthenticated: true, user: { name: 'Admin', role: 'admin' } })
+        set({ isAuthenticated: true, user: staffUser(role) })
         return true
       },
 

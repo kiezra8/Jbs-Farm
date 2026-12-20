@@ -9,10 +9,7 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- The admin is the login whose app metadata has role "admin" (set once with supabase/admin_role.sql).
-CREATE OR REPLACE FUNCTION public.is_admin() RETURNS boolean
-  LANGUAGE sql STABLE
-  AS $$ SELECT coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false) $$;
+-- Admin-only rules use public.is_admin(), created by supabase/roles.sql: run roles.sql before this file.
 
 CREATE TABLE IF NOT EXISTS "saccoNews" (
   "id"           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
