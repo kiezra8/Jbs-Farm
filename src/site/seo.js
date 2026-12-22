@@ -69,6 +69,14 @@ export const SEO_PAGES = [
     intro: "How JB's Team 100 Modern Farmers SACCO collects, uses and protects members' information, and how to ask to see, correct or delete it.",
     priority: '0.3',
   },
+  {
+    path: '/delete-account',
+    title: `Delete your account | ${SITE_NAME}`,
+    description: "Delete your JB's Team 100 Modern Farmers SACCO app account, and what is deleted and kept.",
+    h1: 'Delete your account',
+    intro: "Delete your JB's Team 100 Modern Farmers SACCO app account with your email and password, or in the app under My details. Your login is deleted at once; savings, shares and transaction records are kept as the law requires.",
+    priority: '0.2',
+  },
 ]
 
 // App screens: never indexed.

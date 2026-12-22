@@ -8,6 +8,7 @@ import { sheetMonths } from './memberLedger'
 import { orderStatus, isOpenOrder } from './MoneyOrders'
 import MemberStatement from './MemberStatement'
 import SavingsPlans from './SavingsPlans'
+import { DeleteMyAccount } from './DeleteAccount'
 import { useLiveRefresh } from './useLiveRefresh'
 import { formatUGXShort as ugx } from './imageUtils'
 
@@ -218,6 +219,7 @@ function Details({ data, session }) {
       {rows.map(([k, v]) => <div key={k} className="s-order-row" style={{ padding: '9px 0' }}><span className="s-muted">{k}</span><span className="s-ink">{v || 'Not recorded'}</span></div>)}
       <Link to="/chat?do=details" className="s-btn s-btn-ghost" style={{ width: '100%', marginTop: 12 }}><MessageCircle size={16} /> Ask to change my details</Link>
       <Authenticator />
+      <DeleteMyAccount />
     </div>
   )
 }

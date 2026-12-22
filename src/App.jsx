@@ -31,6 +31,7 @@ import SiteNews from './site/News'
 import SeoManager from './site/SeoManager'
 import SiteChat from './site/Chat'
 import SiteAccount from './site/Account'
+import DeleteAccountPage from './site/DeleteAccount'
 
 // Protected Route Wrapper
 // Only the signed-in admin (the login with the admin role, see store/useAuthStore.js) gets past this.
@@ -111,6 +112,7 @@ function App() {
           <Route path="/membership" element={<Membership />} />
           <Route path="/gallery" element={<Gallery />} />
           <Route path="/privacy" element={<Privacy />} />
+          <Route path="/delete-account" element={<DeleteAccountPage />} />
           <Route path="/contact" element={<Navigate to="/about" replace />} />
           <Route path="/news" element={<SiteNews />} />
           <Route path="/chat" element={<SiteChat />} />

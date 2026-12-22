@@ -169,6 +169,32 @@ export async function addLoginToCode(code, email, password) {
   })
 }
 
+// ─── Deleting an account (supabase/delete_account.sql) ───────────
+// The member logged in on this device
+export async function deleteMyAccount() {
+  const code = useMemberSession.getState().member?.accessCode
+  if (!code) throw new Error('Log in first.')
+  const data = await call('member_delete_account', { p_code: code })
+  if (!data?.deleted) throw new Error('Your account could not be found. Please contact the SACCO office.')
+}
+
+// On the website, with the email and password (works for applications still waiting, too)
+export async function deleteAccountWithPassword(email, password) {
+  const mail = cleanEmail(email)
+  if (!mail) throw new Error('Enter your email address.')
+  if (!password) throw new Error('Enter your password.')
+  return holdMemberAuth(async () => {
+    const { error } = await supabase.auth.signInWithPassword({ email: mail, password })
+    if (error) throw new Error(/invalid login credentials/i.test(error.message) ? 'Incorrect email or password.' : error.message)
+    try {
+      const data = await call('member_delete_login')
+      if (!data?.deleted) throw new Error('No member account was found for this email. Please contact the SACCO office.')
+    } finally {
+      await supabase.auth.signOut()
+    }
+  })
+}
+
 // Is this device's member still allowed in? Returns '' when yes, otherwise what to tell them.
 export async function checkSession({ accessCode, memberId }) {
   let data

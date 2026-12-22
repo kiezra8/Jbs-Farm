@@ -263,6 +263,7 @@ export function Privacy() {
       <P>We keep member records for as long as you are a member and afterwards for as long as the law and SACCO rules require. Declined applications are deleted when they are no longer needed.</P>
       <H>Your rights</H>
       <P>Under Uganda's Data Protection and Privacy Act, 2019 you may ask to see the information we hold about you, ask us to correct it, or ask us to delete it where the law allows. To do so, call us on {CONTACT.phone} or visit us at {CONTACT.location}.</P>
+      <P>You can delete your app account yourself at any time: in the app open My details and press Delete my account, or use the <Link to="/delete-account" className="s-link">delete your account</Link> page.</P>
       <H>Children</H>
       <P>Membership is for adults. We do not knowingly collect information from children.</P>
       <H>Changes</H>
