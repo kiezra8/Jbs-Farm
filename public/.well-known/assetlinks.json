@@ -3,6 +3,16 @@
     "relation": ["delegate_permission/common.handle_all_urls"],
     "target": {
       "namespace": "android_app",
+      "package_name": "com.jbsteam100",
+      "sha256_cert_fingerprints": [
+        "EC:52:70:E5:9B:94:ED:8F:6E:BA:7A:7E:88:68:BA:5F:0E:5D:A8:69:A7:83:08:9A:57:8F:B9:E4:3E:DA:D2:C4"
+      ]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
       "package_name": "com.jbsteam100mfsacco.app",
       "sha256_cert_fingerprints": [
         "EC:52:70:E5:9B:94:ED:8F:6E:BA:7A:7E:88:68:BA:5F:0E:5D:A8:69:A7:83:08:9A:57:8F:B9:E4:3E:DA:D2:C4"

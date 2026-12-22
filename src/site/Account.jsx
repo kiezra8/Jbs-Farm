@@ -336,7 +336,7 @@ function ResetPassword() {
 
 // A link from an email opens in the email app's own browser, not in the installed app.
 // After a password reset there, send the member back to the app instead of signing in in that browser.
-const ANDROID_APP = 'com.jbsteam100mfsacco.app'
+const ANDROID_APP = 'com.jbsteam100'
 const outsideAndroidApp = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) &&
   !window.matchMedia?.('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://')
 const appLink = (path) => `intent://${window.location.host}${path}#Intent;scheme=https;package=${ANDROID_APP};` +
