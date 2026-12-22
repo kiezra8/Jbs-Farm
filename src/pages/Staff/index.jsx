@@ -5,7 +5,6 @@ import DataTable from '../../components/ui/DataTable'
 import { Badge } from '../../components/ui/Badge'
 import Modal from '../../components/ui/Modal'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
-import PinGuard from '../../components/ui/PinGuard'
 import { formatUGX } from '../../utils/formatters'
 import { format } from 'date-fns'
 
@@ -144,7 +143,7 @@ export default function Staff() {
   ]
 
   return (
-    <PinGuard>
+    <>
     <div className="space-y-6">
       <div className="page-header">
         <div>
@@ -270,6 +269,6 @@ export default function Staff() {
       <ConfirmDialog isOpen={isStaffDeleteOpen} onClose={() => setIsStaffDeleteOpen(false)} onConfirm={() => { if(selectedStaff) deleteStaff(selectedStaff.id) }} title="Remove Staff Member?" message={`Are you sure you want to permanently remove ${selectedStaff?.name} from staff records?`} />
       <ConfirmDialog isOpen={isTaskDeleteOpen} onClose={() => setIsTaskDeleteOpen(false)} onConfirm={() => { if(selectedTask) deleteTask(selectedTask.id) }} title="Delete Task?" message={`Are you sure you want to permanently delete this task?`} />
     </div>
-    </PinGuard>
+    </>
   )
 }

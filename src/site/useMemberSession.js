@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-// The logged-in member on this device (separate from the admin PIN login).
+// The logged-in member on this device (separate from the staff sign-in).
 export const useMemberSession = create(
   persist(
     (set) => ({

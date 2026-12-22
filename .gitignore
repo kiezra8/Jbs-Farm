@@ -7,3 +7,6 @@ backups
 
 # Member data workbooks (personal data)
 *.xlsx
+
+# Old member data exports (personal data)
+src/db/*seed*.json

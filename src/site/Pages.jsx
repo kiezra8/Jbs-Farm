@@ -248,12 +248,13 @@ export function Privacy() {
   const P = ({ children }) => <p className="s-muted" style={{ fontSize: 14.5, marginTop: 6, lineHeight: 1.6 }}>{children}</p>
   return (
     <div className="s-wrap" style={{ paddingTop: 22, paddingBottom: 28, maxWidth: 760 }}>
-      <PageHead title="Privacy policy">How JB's Team 100 Modern Farmers SACCO collects, uses and protects your information. Last updated 13 December 2026.</PageHead>
+      <PageHead title="Privacy policy">How JB's Team 100 Modern Farmers SACCO collects, uses and protects your information. Last updated 22 December 2026.</PageHead>
       <H>Information we collect</H>
       <P>When you apply to become a member we collect your full name, phone number, email address (optional), national ID number, date of birth, gender, address, occupation and a photo of you, together with your next of kin's name, phone number, relationship, national ID number and photo.</P>
       <P>For members we also keep records of savings, shares, investment club contributions and other SACCO transactions, the savings plans you create, and the messages you send in the app chat. If you sign in with Google we receive only your name and email address from Google.</P>
+      <P>When you order a deposit, withdrawal or share purchase in the chat we keep the amount, what it is for, how you pay or want to be paid (MTN Mobile Money, Airtel Money, bank or cash), the transaction ID or receipt number of your payment, the phone number or bank account you ask us to pay into, and the reason you give. You pay and receive money through your mobile money provider or bank, outside the app: the app never asks for your PIN, password or card details, and nobody from the SACCO will ever ask you for them.</P>
       <H>How we use it</H>
-      <P>We use this information only to review membership applications, identify members, keep accurate savings and share records, prepare statements, reply to your messages and share SACCO news with members. We do not sell your information and we do not use it for advertising.</P>
+      <P>We use this information only to review membership applications, identify members, keep accurate savings and share records, carry out the deposits and withdrawals you order, check that a payout goes to the right person, prepare statements, reply to your messages and share SACCO news with members. We do not sell your information and we do not use it for advertising.</P>
       <H>Who can see it</H>
       <P>Your details and records are seen only by you and by the SACCO's authorised administrators. Information is shared with others only when the law requires it.</P>
       <H>How it is stored and protected</H>

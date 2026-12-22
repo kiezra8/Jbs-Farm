@@ -105,7 +105,7 @@ function App() {
           <Route path="/account" element={<SiteAccount />} />
         </Route>
 
-        {/* Admin system (PIN login) */}
+        {/* Admin system (staff sign-in) */}
         <Route element={<ProtectedRoute />}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/animals" element={<Animals />} />

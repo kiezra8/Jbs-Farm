@@ -162,8 +162,6 @@ export default function Sacco() {
   const investorExcelRef = useRef(null)
   const expenseExcelInputRef = useRef(null)
 
-  const [isUnlocked, setIsUnlocked] = useState(() => sessionStorage.getItem('saccoUnlocked') === 'true')
-  const [pinInput, setPinInput] = useState('')
 
   useEffect(() => {
     loadSaccoData()
@@ -911,42 +909,6 @@ export default function Sacco() {
       </div>
     )}
   ]
-
-  // ─── PIN Protection Screen ─────────────────────────────────────────────────
-  if (!isUnlocked) {
-    return (
-      <div className="max-w-md mx-auto mt-20 glass-card p-8 text-center space-y-6">
-        <div className="w-16 h-16 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto text-emerald-400">
-          <Building2 size={32} />
-        </div>
-        <div>
-          <h2 className="text-xl font-bold text-white">Enter SACCO Access PIN</h2>
-          <p className="text-xs text-slate-400 mt-1">Authorized personnel only. Enter master PIN to continue.</p>
-        </div>
-        <form onSubmit={e => {
-          e.preventDefault()
-          if (pinInput === '1234' || pinInput === '0000') {
-            sessionStorage.setItem('saccoUnlocked', 'true')
-            setIsUnlocked(true)
-          } else {
-            alert('Incorrect PIN. Please try again.')
-            setPinInput('')
-          }
-        }} className="space-y-4">
-          <input
-            type="password"
-            maxLength={6}
-            placeholder="••••"
-            className="input-field text-center font-mono tracking-[0.3em] text-lg w-full"
-            value={pinInput}
-            onChange={e => setPinInput(e.target.value)}
-            autoFocus
-          />
-          <button type="submit" className="btn-primary w-full py-2.5">Unlock SACCO</button>
-        </form>
-      </div>
-    )
-  }
 
   return (
     <div className="space-y-6">

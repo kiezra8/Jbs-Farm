@@ -26,7 +26,6 @@ export const useAuthStore = create(
       passwordRecovery: false, // true after opening a password-reset link
       user: null,
       googleLogin: null, // { account } or { error } after a member's "Continue with Google" (not saved)
-      pin: '1234', // kept for changePin in Settings; no longer opens the system
 
       // Reads the saved Supabase session and follows sign-in / sign-out.
       initAuth: async () => {
@@ -105,20 +104,12 @@ export const useAuthStore = create(
         await supabase.auth.signOut()
       },
 
-      changePin: (oldPin, newPin) => {
-        if (oldPin === get().pin) {
-          set({ pin: newPin })
-          return true
-        }
-        return false
-      },
     }),
     {
       name: 'jbs-auth-store',
-      // Only the PIN is stored here. Sign-in state always comes from the Supabase session,
-      // so an old "logged in with PIN" flag saved on a device can no longer open the system.
-      partialize: (s) => ({ pin: s.pin }),
-      merge: (persisted, current) => ({ ...current, pin: persisted?.pin ?? current.pin }),
+      // Nothing is kept on the device: sign-in state always comes from the Supabase session
+      partialize: () => ({}),
+      merge: (_persisted, current) => current,
     }
   )
 )

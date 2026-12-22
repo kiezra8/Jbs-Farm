@@ -3,7 +3,6 @@ import { LineChart, Line, BarChart, Bar, ResponsiveContainer, XAxis, YAxis, Tool
 import { useMilkStore } from '../../store/useMilkStore'
 import { useFinanceStore } from '../../store/useFinanceStore'
 import { formatUGX } from '../../utils/formatters'
-import PinGuard from '../../components/ui/PinGuard'
 
 const CustomTooltip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null
@@ -36,7 +35,7 @@ export default function Analytics() {
   const yearlyFinance = getYearlyStats()
 
   return (
-    <PinGuard>
+    <>
     <div className="space-y-6">
       <div className="page-header">
         <div>
@@ -91,6 +90,6 @@ export default function Analytics() {
         </div>
       </div>
     </div>
-    </PinGuard>
+    </>
   )
 }
