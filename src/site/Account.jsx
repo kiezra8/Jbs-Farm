@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn, LayoutDashboard, MessageCircle, LogOut, UserCheck } from 'lucide-react'
 import { useAuthStore } from '../store/useAuthStore'
 import { useMemberSession } from './useMemberSession'
-import { signUp, loginWithCode, checkApplicationStatus, resetWithAuthenticator } from './memberApi'
+import { signUp, loginWithCode, addLoginToCode, checkApplicationStatus, resetWithAuthenticator } from './memberApi'
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
 import { supabase } from '../services/supabaseClient'
@@ -164,7 +164,44 @@ function SignUp({ onBack, onDone }) {
   )
 }
 
-function CodeLogin({ onBack }) {
+// After a member code that has no email login yet: the member must add one before going in
+function AddLogin({ pending, onCancel }) {
+  const { login } = useMemberSession()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const submit = async (e) => {
+    e.preventDefault(); setError('')
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter a valid email address.')
+    if (password.length < 8) return setError('Choose a password of at least 8 characters.')
+    if (password !== confirm) return setError('The two passwords are not the same.')
+    setBusy(true)
+    try { login(await addLoginToCode(pending.code, email, password)) } catch (x) { setError(x.message) } finally { setBusy(false) }
+  }
+  return (
+    <form onSubmit={submit} style={{ maxWidth: 440, margin: '0 auto' }}>
+      <div className="s-h2">Welcome{pending.memberName ? `, ${pending.memberName}` : ''}</div>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Add your email and a password to open your account. From now on you sign in with them; your member code alone will no longer work.</p>
+      <div className="s-card" style={{ padding: 18, marginTop: 16 }}>
+        <span className="s-label">Email</span>
+        <input type="email" className="s-input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
+        <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Password (8+ characters)</span>
+        <input type="password" className="s-input" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" required />
+        <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Type the password again</span>
+        <input type="password" className="s-input" value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password" required />
+        {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
+        <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
+          {busy ? <Loader2 size={18} className="s-spin" /> : <LogIn size={18} />} Save and open my account
+        </button>
+        <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }} onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  )
+}
+
+function CodeLogin({ onBack, onNeedsLogin }) {
   const { login, notice, clearNotice } = useMemberSession()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
@@ -172,7 +209,7 @@ function CodeLogin({ onBack }) {
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true); setError(''); clearNotice()
-    try { login(await loginWithCode(code)) } catch (x) { setError(x.message) } finally { setBusy(false) }
+    try { const r = await loginWithCode(code); if (r.needsLogin) onNeedsLogin({ code, memberName: r.memberName }); else login(r) } catch (x) { setError(x.message) } finally { setBusy(false) }
   }
   return (
     <form onSubmit={submit} style={{ maxWidth: 440, margin: '0 auto' }}>
@@ -297,7 +334,7 @@ function ResetPassword() {
   )
 }
 
-function SignInPage({ onSignUp, onStatus, notice }) {
+function SignInPage({ onSignUp, onStatus, notice, onNeedsLogin }) {
   const [params, setParams] = useSearchParams()
   const { signIn, signInWithGoogle, sendPasswordReset, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
   const { login, clearNotice } = useMemberSession()
@@ -369,7 +406,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   const submitCode = async (e) => {
     e.preventDefault()
     setCodeBusy(true); setCodeError(''); clearNotice()
-    try { login(await loginWithCode(code)) } catch (x) { setCodeError(x.message) } finally { setCodeBusy(false) }
+    try { const r = await loginWithCode(code); if (r.needsLogin) onNeedsLogin({ code, memberName: r.memberName }); else login(r) } catch (x) { setCodeError(x.message) } finally { setCodeBusy(false) }
   }
 
   return (
@@ -498,6 +535,7 @@ export default function Account() {
   const [params, setParams] = useSearchParams()
   const { login } = useMemberSession()
   const [submitted, setSubmitted] = useState(null) // { codeWrong } after an application that waits for the SACCO
+  const [pendingCode, setPendingCode] = useState(null) // { code, memberName }: a code that must get an email and password
   const view = params.get('view') || 'choose'
   const go = (v) => setParams(v === 'choose' ? {} : { view: v })
 
@@ -509,7 +547,9 @@ export default function Account() {
 
   return (
     <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}>
-      {submitted ? (
+      {pendingCode ? (
+        <AddLogin pending={pendingCode} onCancel={() => setPendingCode(null)} />
+      ) : submitted ? (
         <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 460, margin: '0 auto' }}>
           <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
           <div className="s-h2" style={{ marginTop: 10 }}>Application received</div>
@@ -522,11 +562,11 @@ export default function Account() {
       ) : view === 'signup' ? (
         <SignUp onBack={() => go('choose')} onDone={({ account, codeWrong }) => { if (account) login(account); else setSubmitted({ codeWrong }); window.scrollTo(0, 0) }} />
       ) : view === 'code' ? (
-        <CodeLogin onBack={() => go('choose')} />
+        <CodeLogin onBack={() => go('choose')} onNeedsLogin={setPendingCode} />
       ) : view === 'status' ? (
         <StatusCheck onBack={() => go('choose')} />
       ) : (
-        <SignInPage onSignUp={() => go('signup')} onStatus={() => go('status')} notice={notice} />
+        <SignInPage onSignUp={() => go('signup')} onStatus={() => go('status')} notice={notice} onNeedsLogin={setPendingCode} />
       )}
     </div>
   )

@@ -40,14 +40,7 @@ begin
   return r;
 end $$;
 
--- The email login that belongs to the member logged in with this code
-create or replace function app_private.login_of(a public."memberAccounts") returns uuid
-  language sql stable set search_path = '' as $$
-  select x."authUserId" from public."memberApplications" x
-  where a.id is not null and x.status = 'approved' and x."authUserId" is not null
-    and (x.id = a."applicationId" or x."memberId" = a."memberId")
-  order by x."decidedAt" desc nulls last limit 1
-$$;
+-- app_private.login_of (the member's email login) is in lock_tables.sql
 
 create or replace function public.member_authenticator(p_code text) returns jsonb
   language plpgsql security definer set search_path = '' as $$
@@ -123,6 +116,8 @@ begin
   update app_private.authenticators set last_counter = v_step where user_id = v_uid;
   update auth.users set encrypted_password = extensions.crypt(p_password, extensions.gen_salt('bf')), updated_at = now() where id = v_uid;
   delete from auth.sessions where user_id = v_uid; -- signed out everywhere else
+  delete from app_private.member_sessions s using public."memberAccounts" a
+    where s.account_id = a.id and app_private.login_of(a) = v_uid;
   return jsonb_build_object('ok', true);
 end $$;
 

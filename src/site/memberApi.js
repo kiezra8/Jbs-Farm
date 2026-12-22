@@ -132,16 +132,51 @@ export async function checkApplicationStatus(phone) {
 }
 
 // ─── Member login & portal ───────────────────────────────────
+// Returns { needsLogin, memberName } for a code that has no email and password yet (the member adds
+// them before the account opens). A code that already has them is refused by the database.
 export async function loginWithCode(code) {
   const data = await call('member_login', { p_code: code })
   if (data.error === 'inactive') throw new Error(deactivated(data.reason))
   if (data.error) throw new Error('That code was not found. Check it and try again, or contact the SACCO office.')
+  if (data.needsLogin) return { needsLogin: true, memberName: data.account?.memberName || '' }
   return data.account
+}
+
+// After a member code: create the email and password the member signs in with from now on
+export async function addLoginToCode(code, email, password) {
+  const mail = cleanEmail(email)
+  if (!mail) throw new Error('Enter your email address.')
+  if (String(password || '').length < 8) throw new Error('Choose a password of at least 8 characters.')
+  return holdMemberAuth(async () => {
+    try {
+      let { data, error } = await supabase.auth.signUp({ email: mail, password, options: { data: { kind: 'member' } } })
+      if (error && /already (registered|exists)/i.test(error.message)) {
+        ;({ data, error } = await supabase.auth.signInWithPassword({ email: mail, password }))
+        if (error) throw new Error('This email already has an account. Use a different email, or its password.')
+      } else if (error) {
+        if (/password/i.test(error.message)) throw new Error('Choose a stronger password: at least 8 characters, mixing letters and numbers.')
+        if (/email/i.test(error.message)) throw new Error('Enter a valid email address.')
+        throw new Error(error.message)
+      }
+      if (!data?.session) throw new Error('Your sign-in could not be created. Please try again.')
+      const res = await call('member_add_login', { p_code: code })
+      if (res?.error === 'inactive') throw new Error(deactivated(res.reason))
+      if (res?.error || !res?.account) throw new Error('That code was not found. Please log in with it again.')
+      return res.account
+    } finally {
+      await supabase.auth.signOut()
+    }
+  })
 }
 
 // Is this device's member still allowed in? Returns '' when yes, otherwise what to tell them.
 export async function checkSession({ accessCode, memberId }) {
-  const data = await call('member_login', { p_code: accessCode })
+  let data
+  try { data = await call('member_login', { p_code: accessCode }) } catch (x) {
+    if (/email and password/i.test(x.message)) return 'Your account now signs in with your email and password.'
+    throw x
+  }
+  if (data.needsLogin) return 'Log in with your member code once more and add your email and a password. After that you sign in with them.'
   if (data.error === 'inactive') return deactivated(data.reason)
   if (data.error || data.account.memberId !== memberId) return 'Your access code is no longer valid. Please contact the SACCO office.'
   return ''

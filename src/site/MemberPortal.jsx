@@ -212,7 +212,7 @@ function Authenticator() {
 
 function Details({ data, session }) {
   const m = data.member
-  const rows = [['Name', m.name], ['Member number', session.accessCode], ['Phone', m.phone], ['NIN', m.nin], ['Accounts', data.records.map(r => r.label).join(', ')]]
+  const rows = [['Name', m.name], ['Member number', session.memberNumber || session.accessCode], ['Phone', m.phone], ['NIN', m.nin], ['Accounts', data.records.map(r => r.label).join(', ')]]
   return (
     <div className="s-card" style={{ padding: 16 }}>
       {rows.map(([k, v]) => <div key={k} className="s-order-row" style={{ padding: '9px 0' }}><span className="s-muted">{k}</span><span className="s-ink">{v || 'Not recorded'}</span></div>)}
@@ -260,7 +260,7 @@ export default function MemberPortal() {
             : <div className="s-profile-photo">{(name || '?').charAt(0)}</div>}
           <div style={{ minWidth: 0, flex: 1 }}>
             <h1 className="s-profile-name">{name}</h1>
-            <div className="s-muted" style={{ fontSize: 13, fontFamily: 'ui-monospace, monospace', letterSpacing: '.05em' }}>{session.accessCode}</div>
+            <div className="s-muted" style={{ fontSize: 13, fontFamily: 'ui-monospace, monospace', letterSpacing: '.05em' }}>{session.memberNumber || session.accessCode}</div>
           </div>
           <button onClick={load} className="s-btn s-btn-ghost" style={{ padding: 9 }} aria-label="Refresh"><RefreshCw size={16} className={loading ? 's-spin' : ''} /></button>
           <button onClick={() => logout()} className="s-btn s-btn-ghost" style={{ padding: 9 }} aria-label="Log out"><LogOut size={16} /></button>
@@ -285,7 +285,7 @@ export default function MemberPortal() {
           
           {data && tab === 'overview' && <Dashboard data={data} go={go} />}
           {data && tab === 'shares' && <Shares data={data} />}
-          {data && tab === 'statement' && <MemberStatement key={month} data={data} memberNumber={session.accessCode} initialDate={month} />}
+          {data && tab === 'statement' && <MemberStatement key={month} data={data} memberNumber={session.memberNumber || session.accessCode} initialDate={month} />}
           {data && tab === 'plan' && <SavingsPlans memberId={session.memberId} savingsBalance={data.savingsBalance} transactions={data.transactions} />}
           {data && tab === 'orders' && (
             <div className="s-card" style={{ padding: '14px 16px 4px' }}>

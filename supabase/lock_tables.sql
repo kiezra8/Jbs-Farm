@@ -148,21 +148,64 @@ begin
 end $$;
 
 -- ─── Member number check. Wrong numbers are counted so they cannot be guessed ──
+-- A member who signs in with email and password is tied to that login here
+alter table public."memberAccounts" add column if not exists "authUserId" uuid unique;
+alter table public."memberApplications" add column if not exists "authUserId" uuid;
+
+-- The email login that belongs to a member account (set when they add one, or from their sign-up)
+create or replace function app_private.login_of(a public."memberAccounts") returns uuid
+  language sql stable set search_path = '' as $$
+  select coalesce(a."authUserId", (
+    select x."authUserId" from public."memberApplications" x
+    where a.id is not null and x.status = 'approved' and x."authUserId" is not null
+      and (x.id = a."applicationId" or x."memberId" = a."memberId")
+    order by x."decidedAt" desc nulls last limit 1))
+$$;
+
+-- After an email sign-in the device keeps a private sign-in key ("S-..."), never the member code.
+-- Only a fingerprint (hash) of the key is stored.
+create table if not exists app_private.member_sessions (
+  token_hash bytea primary key,
+  account_id uuid not null,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz not null default now()
+);
+create index if not exists member_sessions_account on app_private.member_sessions (account_id);
+revoke all on app_private.member_sessions from public, anon, authenticated;
+
 create or replace function app_private.account_for(p_code text) returns public."memberAccounts"
   language plpgsql set search_path = '' as $$
 declare
   v_ip text := app_private.client_ip();
+  v_raw text := trim(coalesce(p_code, ''));
   v_code text := 'JBS-' || regexp_replace(regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g'), '^JBS', '');
+  v_hash bytea;
   a public."memberAccounts";
 begin
-  if (select count(distinct what) from app_private.attempts
-      where ip = v_ip and kind = 'code' and at > now() - interval '15 minutes') >= 30 then
-    raise exception 'Too many wrong member numbers. Wait 15 minutes and try again.';
+  -- A sign-in key from an email sign-in (too long to guess, so not counted as a try)
+  if v_raw like 'S-%' then
+    v_hash := extensions.digest(v_raw, 'sha256');
+    select m.* into a from app_private.member_sessions s join public."memberAccounts" m on m.id = s.account_id
+      where s.token_hash = v_hash and s.last_used_at > now() - interval '180 days';
+    if a.id is not null then
+      update app_private.member_sessions set last_used_at = now() where token_hash = v_hash and last_used_at < now() - interval '1 day';
+    end if;
+    return a;
+  end if;
+  -- A member code: 3 wrong tries, then wait
+  if (select count(*) from app_private.attempts
+      where ip = v_ip and kind = 'code' and at > now() - interval '15 minutes') >= 3 then
+    raise exception 'Too many wrong member codes. Wait 15 minutes and try again.';
   end if;
   select * into a from public."memberAccounts" where "accessCode" = v_code;
   if a.id is null then
     delete from app_private.attempts where at < now() - interval '1 day';
     insert into app_private.attempts (ip, kind, what) values (v_ip, 'code', md5(v_code));
+    return a;
+  end if;
+  -- Once the member has an email and password, the code alone no longer opens the account
+  if app_private.login_of(a) is not null then
+    raise exception 'This account now signs in with email and password. Use Sign in with your email instead of the member code.';
   end if;
   return a;
 end $$;
@@ -176,6 +219,16 @@ $$;
 create or replace function app_private.account_json(a public."memberAccounts") returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object('account', jsonb_build_object('id', a.id, 'memberId', a."memberId", 'memberName', a."memberName", 'accessCode', a."accessCode", 'status', a.status))
 $$;
+
+-- The account plus a new sign-in key for this device
+create or replace function app_private.signed_in(a public."memberAccounts") returns jsonb
+  language plpgsql set search_path = '' as $$
+declare v_token text := 'S-' || encode(extensions.gen_random_bytes(24), 'hex');
+begin
+  insert into app_private.member_sessions (token_hash, account_id) values (extensions.digest(v_token, 'sha256'), a.id);
+  delete from app_private.member_sessions where account_id = a.id and last_used_at < now() - interval '180 days';
+  return jsonb_set(app_private.account_json(a), '{account,token}', to_jsonb(v_token));
+end $$;
 
 -- ─── Deposits, withdrawals and share purchases ordered in the chat ──────────
 -- deposit:     new (admin sends where to pay) → pay (member pays, sends the transaction ID) → check → done
@@ -524,9 +577,40 @@ create or replace function public.member_login(p_code text) returns jsonb
 declare a public."memberAccounts" := app_private.account_for(p_code); r jsonb := app_private.refusal(a);
 begin
   if r is not null then return r; end if;
+  -- A member code (account_for has already refused one that has an email login):
+  -- the member adds an email and password before the account opens
+  if trim(coalesce(p_code, '')) not like 'S-%' then
+    return jsonb_build_object('needsLogin', true, 'account', jsonb_build_object('memberName', a."memberName"));
+  end if;
   update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
   return app_private.account_json(a);
 end $$;
+
+-- Called while signed in with the new email and password, right after logging in with the member code
+create or replace function public.member_add_login(p_code text) returns jsonb
+  language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); a public."memberAccounts"; r jsonb;
+begin
+  if v_uid is null then raise exception 'Sign in with your new email and password first.'; end if;
+  if trim(coalesce(p_code, '')) like 'S-%' then raise exception 'Log in with your member code.'; end if;
+  a := app_private.account_for(p_code);
+  r := app_private.refusal(a);
+  if r is not null then return r; end if;
+  if exists (select 1 from public."memberAccounts" where "authUserId" = v_uid and id <> a.id)
+     or exists (select 1 from public."memberApplications" where "authUserId" = v_uid and status <> 'declined'
+                and "memberId" is distinct from a."memberId") then
+    raise exception 'This email is already used by another account. Use a different email.';
+  end if;
+  update public."memberAccounts" set "authUserId" = v_uid, "lastLoginAt" = now(), "updatedAt" = now() where id = a.id returning * into a;
+  insert into public."memberActions" (action, reason, "memberId", "memberName", "createdAt")
+  values ('Email sign-in added to member', 'Added by the member after logging in with their member code', a."memberId", a."memberName", now());
+  return app_private.signed_in(a);
+end $$;
+
+create or replace function public.member_logout(p_token text) returns void
+  language sql security definer set search_path = '' as $$
+  delete from app_private.member_sessions where token_hash = extensions.digest(trim(coalesce(p_token, '')), 'sha256')
+$$;
 
 -- "Continue with Google": the email comes from Google's own sign-in, never from the page
 create or replace function public.member_login_google() returns jsonb
@@ -599,6 +683,13 @@ create or replace function public.member_login_auth() returns jsonb
 declare v_uid uuid := auth.uid(); app public."memberApplications"; a public."memberAccounts"; r jsonb;
 begin
   if v_uid is null then return jsonb_build_object('error', 'not_found'); end if;
+  select * into a from public."memberAccounts" where "authUserId" = v_uid;
+  if a.id is not null then
+    r := app_private.refusal(a);
+    if r is not null then return r; end if;
+    update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
+    return app_private.signed_in(a);
+  end if;
   select * into app from public."memberApplications" where "authUserId" = v_uid order by "createdAt" desc limit 1;
   if app.id is null then return jsonb_build_object('error', 'not_found'); end if;
   if app.status = 'pending' then return jsonb_build_object('error', 'pending'); end if;
@@ -608,7 +699,7 @@ begin
   r := app_private.refusal(a);
   if r is not null then return r; end if;
   update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
-  return app_private.account_json(a);
+  return app_private.signed_in(a);
 end $$;
 
 create or replace function public.member_sign_up(p_form jsonb, p_receipt text default '', p_amount text default '') returns jsonb
@@ -664,7 +755,7 @@ begin
       insert into public."memberActions" (action, reason, "memberId", "applicationId", "memberName", "createdAt")
       values ('Email sign-in added to member', v_reason, a."memberId", v_app, a."memberName", now());
       update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
-      return app_private.account_json(a);
+      return app_private.signed_in(a);
     end if;
     return jsonb_build_object('account', null, 'codeWrong', true);
   end if;
@@ -707,7 +798,7 @@ begin
   update public."memberApplications" set status = 'approved', "decisionReason" = v_reason, "decidedAt" = now(), "memberId" = m.id::text::uuid where id = v_app;
   insert into public."memberActions" (action, reason, "memberId", "applicationId", "memberName", "createdAt")
   values ('Member number issued at sign-up', v_reason, m.id::text::uuid, v_app, m.name, now());
-  return app_private.account_json(a);
+  return app_private.signed_in(a);
 end $$;
 
 create or replace function public.application_status(p_phone text) returns jsonb
@@ -791,11 +882,13 @@ begin
   foreach f in array array['member_login(text)', 'member_portal(text)', 'member_sign_up(jsonb,text,text)', 'application_status(text)',
     'member_goals(text)', 'member_goal_add(text,text,bigint,date)', 'member_goal_delete(text,uuid)',
     'member_chat(text)', 'member_chat_unread(text)', 'member_chat_send(text,text)', 'member_chat_read(text)',
-    'member_order_place(text,jsonb)', 'member_order_step(text,uuid,text,text)'] loop
+    'member_order_place(text,jsonb)', 'member_order_step(text,uuid,text,text)', 'member_logout(text)'] loop
     execute format('revoke all on function public.%s from public', f);
     execute format('grant execute on function public.%s to anon, authenticated', f);
   end loop;
 end $$;
+revoke all on function public.member_add_login(text) from public, anon;
+grant execute on function public.member_add_login(text) to authenticated;
 revoke all on function public.member_login_auth() from public, anon;
 grant execute on function public.member_login_auth() to authenticated;
 revoke all on function public.member_login_google() from public, anon;
