@@ -183,7 +183,7 @@ export function generateMemberStatementPDF({ member, shares, savings, investor, 
     doc.setFont('helvetica', 'normal')
     doc.setTextColor(100, 116, 139)
     doc.text("Official verification: This is a system-generated financial statement issued by JB'S Team 100 Modern Farmers SACCO.", 14, finalY + 6)
-    doc.text("Approved by SACCO Administration & Accounts Department.", 14, finalY + 11)
+    doc.text("Approved by the SACCO Accounts Department.", 14, finalY + 11)
 
     doc.text("Authorized Signature: _______________________", 125, finalY + 22)
   }

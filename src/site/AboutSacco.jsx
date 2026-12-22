@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Quote } from 'lucide-react'
 import { listLeaders } from './contentApi'
+import { useLiveRefresh } from './useLiveRefresh'
 import { ABOUT } from './siteContent'
 
 function LeaderCardLarge({ leader, initials }) {
@@ -49,6 +50,7 @@ function LeaderCard({ leader, large }) {
 export default function AboutSacco({ showIntro = true, headingLevel = 'h2', showMoreLink = true, largeLeaders = false }) {
   const [leaders, setLeaders] = useState([])
   useEffect(() => { listLeaders().then(setLeaders) }, [])
+  useLiveRefresh(() => listLeaders().then(setLeaders).catch(() => {}), 120000)
   const shown = leaders.filter(l => l.name || l.message || l.photoUrl)
   const H = headingLevel
 

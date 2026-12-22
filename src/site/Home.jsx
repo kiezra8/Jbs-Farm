@@ -5,6 +5,7 @@ import { CAROUSEL_SLIDES, PRODUCTS, DEFAULT_ACTIVITIES } from './siteContent'
 import { listMedia } from './memberApi'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
+import { useLiveRefresh } from './useLiveRefresh'
 import AboutSacco from './AboutSacco'
 import VideoGrid from './VideoGrid'
 
@@ -66,6 +67,7 @@ function SaccoStatus() {
     if (!member) return
     listActiveNews().then(setItems).catch(() => setItems([]))
   }, [member?.memberId])
+  useLiveRefresh(() => { if (member) listActiveNews().then(setItems).catch(() => {}) }, 60000)
   if (!member) {
     return (
       <div className="s-card s-empty">
@@ -100,6 +102,7 @@ export function MediaTabs({ videoLimit, statusTab = false }) {
   const [tab, setTab] = useState(['videos', 'images', thirdKey].includes(params.get('tab')) ? params.get('tab') : 'videos')
   const [media, setMedia] = useState([])
   useEffect(() => { listMedia().then(setMedia) }, [])
+  useLiveRefresh(() => listMedia().then(setMedia).catch(() => {}), 60000)
 
   const videos = media.filter(m => m.type === 'video')
   const images = media.filter(m => m.type === 'image')
@@ -183,6 +186,7 @@ export function ProductGrid() {
 function LatestNews() {
   const [items, setItems] = useState(null)
   useEffect(() => { listActiveNews().then(n => setItems(n.slice(0, 2))).catch(() => setItems([])) }, [])
+  useLiveRefresh(() => listActiveNews().then(n => setItems(n.slice(0, 2))).catch(() => {}), 60000)
   if (!items || items.length === 0) return null
   return (
     <div className="s-section">

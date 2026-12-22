@@ -180,7 +180,7 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
         amount: Math.abs(diff),
         paymentMethod: 'Manual Edit',
         isBanked: false,
-        description: `Admin fee updated for ${member.name} (${oldAdmin.toLocaleString()} to ${newAdmin.toLocaleString()})`
+        description: `Membership fee updated for ${member.name} (${oldAdmin.toLocaleString()} to ${newAdmin.toLocaleString()})`
       })
     }
 
@@ -449,7 +449,7 @@ export default function MemberDetailsModal({ isOpen, onClose, memberId }) {
               </div>
               <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Shares Amount</label><input type="number" className="input-field" value={biodata.shares} onChange={e => setBiodata({...biodata, shares: e.target.value})} /></div>
               <div><label className="block text-[10px] font-medium text-slate-400 mb-1">No. Of Shares</label><input type="number" className="input-field" value={biodata.noOfShares} onChange={e => setBiodata({...biodata, noOfShares: e.target.value})} /></div>
-              <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Admin</label><input type="number" className="input-field" value={biodata.admin} onChange={e => setBiodata({...biodata, admin: e.target.value})} /></div>
+              <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Membership fee</label><input type="number" className="input-field" value={biodata.admin} onChange={e => setBiodata({...biodata, admin: e.target.value})} /></div>
               <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Savings</label><input type="number" className="input-field" value={biodata.savings} onChange={e => setBiodata({...biodata, savings: e.target.value})} /></div>
               <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Mandatory</label><input type="number" className="input-field" value={biodata.mandatory} onChange={e => setBiodata({...biodata, mandatory: e.target.value})} /></div>
               <div><label className="block text-[10px] font-medium text-slate-400 mb-1">Withdrawable</label><input type="number" className="input-field bg-blue-500/10" value={biodata.withdrawable} onChange={e => setBiodata({...biodata, withdrawable: e.target.value})} /></div>

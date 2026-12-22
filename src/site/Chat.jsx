@@ -81,7 +81,7 @@ function MemberChat() {
           <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
             <MessageCircle size={26} className="s-green" />
           </div>
-          <div className="s-h2" style={{ marginTop: 12, fontSize: 20 }}>{orderProduct ? `Order ${orderProduct.name}` : 'Chat with the SACCO admin'}</div>
+          <div className="s-h2" style={{ marginTop: 12, fontSize: 20 }}>{orderProduct ? `Order ${orderProduct.name}` : 'Chat with the SACCO'}</div>
           <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>{orderProduct ? 'Log in with your member code to place your order in the chat.' : 'Log in with your member code to send and receive messages.'}</p>
           <Link to="/account" className="s-btn s-btn-primary" style={{ marginTop: 16 }}><LogIn size={17} /> Log in</Link>
         </div>
@@ -112,7 +112,7 @@ function MemberChat() {
   return (
     <div className="s-wrap s-chat s-member">
       <div style={{ paddingTop: 14 }}>
-        <div className="s-h2" style={{ fontSize: 20 }}>Chat with the admin</div>
+        <div className="s-h2" style={{ fontSize: 20 }}>Chat with the SACCO</div>
         <div className="s-muted" style={{ fontSize: 13 }}>Deposit, withdraw, buy shares or ask anything.</div>
         <div className="s-quick" role="group" aria-label="Place an order">
           {ORDER_BUTTONS.map(({ key, label, Icon }) => <button key={key} onClick={() => setParams({ do: key }, { replace: true })}><Icon size={16} /> {label}</button>)}
@@ -120,7 +120,7 @@ function MemberChat() {
       </div>
       <div className="s-chat-scroll">
         {loading && <div className="s-empty"><Loader2 size={20} className="s-spin" /></div>}
-        {!loading && messages.length === 0 && <div className="s-empty">No messages yet. Send the admin your first message.</div>}
+        {!loading && messages.length === 0 && <div className="s-empty">No messages yet. Send the SACCO your first message.</div>}
         <ChatRows messages={messages} orders={orders} side="member" onDone={load} />
         <div ref={bottomRef} />
       </div>

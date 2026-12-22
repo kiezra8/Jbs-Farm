@@ -278,7 +278,7 @@ begin
     if o.purpose = 'shares' and o.amount % 100000 <> 0 then raise exception 'One share is UGX 100,000. Enter a whole number of shares.'; end if;
     select coalesce(m."sheetSource", '') into v_year from public."saccoMembers" m where m.id::text = o."recordId";
     o.label := case o.purpose when 'shares' then (o.amount / 100000) || case when o.amount = 100000 then ' share' else ' shares' end
-                              when 'fee' then 'admin fee' else 'savings' end
+                              when 'fee' then 'membership fee' else 'savings' end
       || case when cardinality(ids) > 1 and v_year <> '' then ', ' || v_year else '' end;
     if o.kind = 'transfer' then
       select coalesce(sum(s."savingAmount"), 0) into v_free from public."saccoSavings" s where s."memberId"::text = o."recordId";
@@ -329,7 +329,7 @@ end $$;
 create or replace function app_private.staff_order(p_id uuid) returns public."memberOrders" language plpgsql set search_path = '' as $$
 declare o public."memberOrders";
 begin
-  if public.is_admin() is not true then raise exception 'Only the admin can do this.'; end if;
+  if public.is_admin() is not true then raise exception 'Only SACCO staff can do this.'; end if;
   select * into o from public."memberOrders" where id = p_id for update;
   if o.id is null then raise exception 'This order was not found.'; end if;
   return o;
@@ -472,7 +472,7 @@ begin
       v_cat := 'Savings'; v_what := 'Savings deposit';
     elsif o.purpose = 'fee' then
       update public."saccoMembers" set admin = coalesce(admin, 0) + o.amount where id::text = v_rec;
-      v_cat := 'Admin Fee'; v_what := 'Admin fee';
+      v_cat := 'Admin Fee'; v_what := 'Membership fee';
     elsif o.purpose = 'phase' then
       select * into inv from public."saccoInvestors" where id::text = o."investmentId" for update;
       if inv.id is null then raise exception 'This phase record no longer exists.'; end if;

@@ -18,7 +18,7 @@ function fail(error, fallback) {
   throw new Error(error.message || fallback)
 }
 
-const deactivated = (reason) => `This account has been deactivated${reason ? `: ${reason}` : '.'} Please contact the admin.`
+const deactivated = (reason) => `This account has been deactivated${reason ? `: ${reason}` : '.'} Please contact the SACCO office.`
 
 async function call(fn, args = {}) {
   const { data, error } = await supabase.rpc(fn, args)
@@ -36,7 +36,7 @@ async function callAsMember(fn, args = {}) {
   if (!code) throw new Error('Log in with your member number first.')
   const data = await call(fn, { p_code: code, ...args })
   if (data?.error === 'inactive') throw new Error(deactivated(data.reason))
-  if (data?.error) throw new Error('Your member number is no longer valid. Please contact the admin.')
+  if (data?.error) throw new Error('Your member number is no longer valid. Please contact the SACCO office.')
   return data
 }
 
@@ -78,7 +78,7 @@ export async function checkApplicationStatus(phone) {
 export async function loginWithCode(code) {
   const data = await call('member_login', { p_code: code })
   if (data.error === 'inactive') throw new Error(deactivated(data.reason))
-  if (data.error) throw new Error('That code was not found. Check it and try again, or contact the admin.')
+  if (data.error) throw new Error('That code was not found. Check it and try again, or contact the SACCO office.')
   return data.account
 }
 
@@ -86,7 +86,7 @@ export async function loginWithCode(code) {
 export async function checkSession({ accessCode, memberId }) {
   const data = await call('member_login', { p_code: accessCode })
   if (data.error === 'inactive') return deactivated(data.reason)
-  if (data.error || data.account.memberId !== memberId) return 'Your access code is no longer valid. Please contact the admin.'
+  if (data.error || data.account.memberId !== memberId) return 'Your access code is no longer valid. Please contact the SACCO office.'
   return ''
 }
 

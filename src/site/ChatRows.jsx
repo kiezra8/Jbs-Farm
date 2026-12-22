@@ -10,7 +10,7 @@ export default function ChatRows({ messages, orders, side, onDone, payDetails })
     <div key={m.id} style={{ display: 'contents' }}>
       <div className={`s-bubble ${m.sender === side ? 'me' : 'them'}`}>
         {m.body}
-        <span className="s-bubble-time">{side === 'member' && m.sender === 'admin' ? 'Admin · ' : ''}{timeOf(m.createdAt)}</span>
+        <span className="s-bubble-time">{side === 'member' && m.sender === 'admin' ? 'SACCO · ' : ''}{timeOf(m.createdAt)}</span>
       </div>
       {last.get(m.orderId) === m.id && <OrderCard key={m.orderId} order={byId.get(m.orderId)} side={side} mine={m.sender === side} onDone={onDone} payDetails={payDetails} />}
     </div>

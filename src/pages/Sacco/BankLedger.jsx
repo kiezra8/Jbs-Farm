@@ -6,6 +6,9 @@ import { formatUGX } from '../../utils/formatters'
 import { exportToExcel, exportToPDF } from '../../utils/exporters'
 import { BANK_OPENING, buildBankLedger, periodLabel, periodRange, periodRows, shiftDate, summarise } from '../../utils/bankLedger'
 
+// The ledger keeps the category "Admin Fee"; people see it as the membership fee
+const showCategory = (c) => (c === 'Admin Fee' ? 'Membership Fee' : c)
+
 const KINDS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']]
 const METHODS = ['Bank', 'MTN MM', 'Airtel MM', 'Cash']
 const money = (v) => (v ? formatUGX(v) : '—')
@@ -138,7 +141,7 @@ export default function BankLedger({ transactions, members, addTransaction, upda
           { key: 'tx', label: 'Details', sortable: false, render: t => (
             <div>
               <span className="font-semibold text-white block">{who(t)}</span>
-              <span className="text-[10px] text-slate-400">{t.category}{names.has(t.memberId) && t.description ? ` · ${t.description}` : ''}</span>
+              <span className="text-[10px] text-slate-400">{showCategory(t.category)}{names.has(t.memberId) && t.description ? ` · ${t.description}` : ''}</span>
             </div>
           ) },
           { key: 'debit', label: 'Debit', render: v => <span className="text-red-400 font-semibold">{money(v)}</span> },
@@ -174,7 +177,7 @@ export default function BankLedger({ transactions, members, addTransaction, upda
                   { key: 'description', label: 'Details', render: (v, t) => (
                     <div>
                       <span className="font-semibold text-white block">{who(t)}</span>
-                      <span className="text-[10px] text-slate-400">{t.category} · {v}</span>
+                      <span className="text-[10px] text-slate-400">{showCategory(t.category)} · {v}</span>
                     </div>
                   ) },
                   { key: 'amount', label: 'Amount', render: (v, t) => (

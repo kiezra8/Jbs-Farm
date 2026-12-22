@@ -256,9 +256,9 @@ export function Privacy() {
       <H>How we use it</H>
       <P>We use this information only to review membership applications, identify members, keep accurate savings and share records, carry out the deposits and withdrawals you order, check that a payout goes to the right person, prepare statements, reply to your messages and share SACCO news with members. We do not sell your information and we do not use it for advertising.</P>
       <H>Who can see it</H>
-      <P>Your details and records are seen only by you and by the SACCO's authorised administrators. Information is shared with others only when the law requires it.</P>
+      <P>Your details and records are seen only by you and by the SACCO's authorised staff. Information is shared with others only when the law requires it.</P>
       <H>How it is stored and protected</H>
-      <P>Information is stored securely with our cloud database provider (Supabase) and sent over encrypted connections. Access to member records is limited to the SACCO's administrators.</P>
+      <P>Information is stored securely with our cloud database provider (Supabase) and sent over encrypted connections. Access to member records is limited to the SACCO's authorised staff.</P>
       <H>How long we keep it</H>
       <P>We keep member records for as long as you are a member and afterwards for as long as the law and SACCO rules require. Declined applications are deleted when they are no longer needed.</P>
       <H>Your rights</H>

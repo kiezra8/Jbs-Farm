@@ -8,6 +8,9 @@ import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
 import { supabase } from '../services/supabaseClient'
 
+// "Continue with Google" is switched off for now: set to true to show it again
+const GOOGLE_SIGN_IN = false
+
 function PhotoPicker({ label, value, onChange, required }) {
   const [err, setErr] = useState('')
   const pick = async (e) => {
@@ -70,7 +73,7 @@ function SignUp({ onBack, onDone }) {
     <form onSubmit={submit}>
       <BackButton onClick={onBack} />
       <div className="s-h2">Become a member</div>
-      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Existing members get their member number as soon as their details are confirmed. New members wait for the admin's approval.</p>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Existing members get their member number as soon as their details are confirmed. New members wait for the SACCO's approval.</p>
 
       <div className="s-card" style={{ padding: 16, marginTop: 16 }}>
         <div className="s-ink" style={{ fontWeight: 700, marginBottom: 10 }}>Are you already a member of the SACCO?</div>
@@ -159,7 +162,7 @@ function CodeLogin({ onBack }) {
     <form onSubmit={submit} style={{ maxWidth: 440, margin: '0 auto' }}>
       <BackButton onClick={onBack} />
       <div className="s-h2">Member login</div>
-      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Enter the member code the admin gave you.</p>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Enter the member code the SACCO gave you.</p>
       <div className="s-card" style={{ padding: 18, marginTop: 16 }}>
         <span className="s-label">Member code</span>
         <input className="s-input s-code-input" value={code} onChange={e => setCode(e.target.value)} placeholder="JBS-XXXXXX" autoFocus autoComplete="one-time-code" />
@@ -199,8 +202,8 @@ function StatusCheck({ onBack }) {
           <div style={{ marginTop: 14 }}>
             <span className={`s-pill ${pill[result.status]}`}>{result.status.toUpperCase()}</span>
             <p className="s-ink" style={{ fontSize: 14, marginTop: 8 }}>
-              {result.status === 'pending' && 'Your application is waiting for the admin to review it.'}
-              {result.status === 'approved' && 'Your application was approved. The admin will give you your member code — then log in with it.'}
+              {result.status === 'pending' && 'Your application is waiting for the SACCO to review it.'}
+              {result.status === 'approved' && 'Your application was approved. The SACCO will give you your member code — then log in with it.'}
               {result.status === 'declined' && 'Your application was declined.'}
             </p>
             {result.status === 'declined' && result.decisionReason && <p className="s-muted" style={{ fontSize: 13.5, marginTop: 4 }}>Reason: {result.decisionReason}</p>}
@@ -277,6 +280,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
         </button>
       </form>
 
+      {GOOGLE_SIGN_IN && <>
       <button type="button" className="s-btn s-btn-ghost s-google-btn" style={{ width: '100%', padding: 14, marginTop: 12 }} onClick={continueWithGoogle} disabled={googleBusy}>
         {googleBusy ? <Loader2 size={18} className="s-spin" /> : (
           <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -288,6 +292,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
         )} Continue with Google
       </button>
       {googleError && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{googleError}</div>}
+      </>}
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0 14px' }}>
         <span style={{ flex: 1, height: 1, background: 'var(--s-line, #e5e7eb)' }} />
@@ -333,7 +338,7 @@ function AdminAccount() {
   return (
     <div style={{ maxWidth: 440, margin: '0 auto' }}>
       <h1 className="s-h2">Account</h1>
-      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>{user?.name || 'Admin'}</div>
+      <div className="s-muted" style={{ fontSize: 14, marginTop: 2 }}>{user?.name || 'Staff'}</div>
       <div className="grid gap-3" style={{ marginTop: 16 }}>
         <Link to="/dashboard" className="s-card" style={row}>
           <span style={iconBox('var(--s-green-100)')}><LayoutDashboard size={21} className="s-green" /></span>
@@ -376,7 +381,7 @@ export default function Account() {
           <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
           <div className="s-h2" style={{ marginTop: 10 }}>Application received</div>
           <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>
-            Thank you. The admin will review your details and give you your member number. If you already have one, log in with it under Member's code.
+            Thank you. The SACCO will review your details and give you your member number. If you already have one, log in with it under Member's code.
           </p>
           <button className="s-btn s-btn-ghost" style={{ marginTop: 16 }} onClick={() => { setSubmitted(null); go('choose') }}>Done</button>
         </div>

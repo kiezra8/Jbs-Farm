@@ -7,6 +7,7 @@ import { sheetMonths } from './memberLedger'
 import { orderStatus, isOpenOrder } from './MoneyOrders'
 import MemberStatement from './MemberStatement'
 import SavingsPlans from './SavingsPlans'
+import { useLiveRefresh } from './useLiveRefresh'
 import { formatUGXShort as ugx } from './imageUtils'
 
 const SHARE_PRICE = 100000
@@ -187,11 +188,12 @@ export default function MemberPortal() {
     setLoading(true)
     try {
       const d = await getPortalData()
-      if (!d.member) { logout('Your member record could not be found. Please contact the admin.'); return }
+      if (!d.member) { logout('Your member record could not be found. Please contact the SACCO office.'); return }
       setData(d); setError('')
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [session.memberId])
+  useLiveRefresh(load, 30000) // balances and orders confirmed by staff show without a manual refresh
 
   const go = (key, date = '') => { setMonth(date); setTab(key); window.scrollTo({ top: 0 }) }
   const openOrders = (data?.orders || []).filter(isOpenOrder).length

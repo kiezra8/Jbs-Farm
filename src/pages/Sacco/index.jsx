@@ -641,7 +641,7 @@ export default function Sacco() {
     { key: 'dec', label: 'DEC', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'total', label: 'TOTAL', render: (v) => <span className="font-bold text-emerald-400">{formatUGX(v)}</span> },
     { key: 'shares', label: 'SHARES', render: (v) => <span className="text-xs text-purple-300 font-medium">{formatUGX(v)}</span> },
-    { key: 'admin', label: 'ADMIN', render: (v) => <span className="text-xs text-slate-300">{formatUGX(v)}</span> },
+    { key: 'admin', label: 'MEMBERSHIP FEE', render: (v) => <span className="text-xs text-slate-300">{formatUGX(v)}</span> },
     { key: 'savings', label: 'SAVINGS', render: (v) => <span className="text-xs text-blue-300">{formatUGX(v)}</span> },
     { key: 'mandatory', label: 'MANDATORY', render: (v) => <span className="text-xs">{formatUGX(v)}</span> },
     { key: 'withdrawable', label: 'WITHDRAWABLE SAVING', render: (v) => <span className="text-xs">{formatUGX(v)}</span> },
@@ -710,7 +710,7 @@ export default function Sacco() {
     { key: 'dec', label: 'DEC', render: (v) => <span className="text-xs">{v ? formatUGX(v) : '—'}</span> },
     { key: 'total', label: 'TOTAL', render: (v) => <span className="font-bold text-emerald-400">{formatUGX(v)}</span> },
     { key: 'shares', label: 'SHARES', render: (v) => <span className="text-xs text-purple-300 font-medium">{formatUGX(v)}</span> },
-    { key: 'admin', label: 'ADMIN', render: (v) => <span className="text-xs text-slate-300">{formatUGX(v)}</span> },
+    { key: 'admin', label: 'MEMBERSHIP FEE', render: (v) => <span className="text-xs text-slate-300">{formatUGX(v)}</span> },
     { key: 'savings', label: 'SAVINGS', render: (v) => <span className="text-xs text-blue-300">{formatUGX(v)}</span> },
     { key: 'mandatory', label: 'MANDATORY', render: (v) => <span className="text-xs">{formatUGX(v)}</span> },
     { key: 'withdrawable', label: 'WITHDRAWABLE SAVING', render: (v) => <span className="text-xs">{formatUGX(v)}</span> },
@@ -873,7 +873,7 @@ export default function Sacco() {
     { key: 'total', label: 'Total Contribution', render: (v) => <span className="font-bold text-emerald-400">{formatUGX(v)}</span> },
     { key: 'shares', label: 'Shares Value', render: (v) => <span className="text-xs text-purple-300">{formatUGX(v)}</span> },
     { key: 'noOfShares', label: 'Shares', render: (v) => <span className="font-bold text-white">{v}</span> },
-    { key: 'admin', label: 'Admin Fee', render: (v) => <span className="text-xs text-slate-400">{formatUGX(v)}</span> },
+    { key: 'admin', label: 'Membership Fee', render: (v) => <span className="text-xs text-slate-400">{formatUGX(v)}</span> },
     { key: 'savings', label: 'Savings', render: (v) => <span className="text-xs text-blue-400">{formatUGX(v)}</span> },
     { key: 'category', label: 'Category', render: (val) => {
       const cats = Array.isArray(val) ? val : [val || 'Saving Member']
@@ -1124,7 +1124,7 @@ export default function Sacco() {
               <p className="text-sm font-bold text-purple-300 mt-1">{formatUGX(y1Shares)}</p>
             </div>
             <div className="glass-card p-3 border-l-2 border-amber-500">
-              <p className="text-[10px] uppercase tracking-wider text-slate-400">Admin Fees</p>
+              <p className="text-[10px] uppercase tracking-wider text-slate-400">Membership Fees</p>
               <p className="text-sm font-bold text-amber-300 mt-1">{formatUGX(y1Admin)}</p>
             </div>
             <div className="glass-card p-3 border-l-2 border-teal-500">
@@ -1173,7 +1173,7 @@ export default function Sacco() {
               <p className="text-sm font-bold text-purple-300 mt-1">{formatUGX(y2Shares)}</p>
             </div>
             <div className="glass-card p-3 border-l-2 border-amber-500">
-              <p className="text-[10px] uppercase tracking-wider text-slate-400">Admin Fees</p>
+              <p className="text-[10px] uppercase tracking-wider text-slate-400">Membership Fees</p>
               <p className="text-sm font-bold text-amber-300 mt-1">{formatUGX(y2Admin)}</p>
             </div>
             <div className="glass-card p-3 border-l-2 border-teal-500">
@@ -1754,7 +1754,7 @@ export default function Sacco() {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">ADMIN FEE</label>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">MEMBERSHIP FEE</label>
               <input
                 type="number"
                 className="input-field w-full py-1 text-xs font-mono"
@@ -1878,7 +1878,7 @@ export default function Sacco() {
               />
             </div>
             <div>
-              <label className="text-xs font-semibold text-slate-400 block mb-1">ADMIN FEE</label>
+              <label className="text-xs font-semibold text-slate-400 block mb-1">MEMBERSHIP FEE</label>
               <input
                 type="number"
                 className="input-field w-full py-1 text-xs font-mono"

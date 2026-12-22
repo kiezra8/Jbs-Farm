@@ -26,7 +26,7 @@ export function orderStatus(o) {
   switch (o.status) {
     case 'new': return ['Waiting for payment details', 's-pill-amber']
     case 'pay': return ['Waiting for payment', 's-pill-amber']
-    case 'check': return ['With the admin', 's-pill-amber']
+    case 'check': return ['Being checked', 's-pill-amber']
     case 'paid': return ['Money sent', 's-pill-green']
     case 'done': return ['Completed', 's-pill-green']
     case 'rejected': return ['Not approved', 's-pill-red']
@@ -108,7 +108,7 @@ function MemberActions({ order, busy, run }) {
   const cancel = () => { if (window.confirm('Cancel this order?')) run(() => stepOrder(order.id, 'cancel')) }
   return (
     <>
-      {order.status === 'new' && <p className="s-order-hint">The admin will send you where to pay. It will show here.</p>}
+      {order.status === 'new' && <p className="s-order-hint">The SACCO will send you where to pay. It will show here.</p>}
       {order.status === 'pay' && (
         <form className="s-order-form" onSubmit={e => { e.preventDefault(); run(() => stepOrder(order.id, 'paid', tid)) }}>
           <label className="s-label" htmlFor={`tid-${order.id}`}>Transaction ID from your payment message</label>
@@ -309,7 +309,7 @@ export function OrderSheet({ action, investmentId, onClose, onPlaced }) {
         {data && (nothing ? (
           <p className="s-muted" style={{ fontSize: 14, margin: 0 }}>
             {data.savingsBalance > 0
-              ? <>Your savings of <b className="s-ink">{ugx(data.savingsBalance)}</b> are mandatory savings or already in an open withdrawal, so there is nothing to withdraw now. Write to the admin in this chat if you need help.</>
+              ? <>Your savings of <b className="s-ink">{ugx(data.savingsBalance)}</b> are mandatory savings or already in an open withdrawal, so there is nothing to withdraw now. Write to the SACCO in this chat if you need help.</>
               : 'You have no savings to withdraw yet.'}
           </p>
         ) : <>
@@ -322,7 +322,7 @@ export function OrderSheet({ action, investmentId, onClose, onPlaced }) {
                 <Choice active={purpose === 'savings'} onClick={() => setPurpose('savings')} title="Savings" />
                 <Choice active={purpose === 'shares'} onClick={() => setPurpose('shares')} title="Shares" sub={`${ugx(SHARE_PRICE)} each`} />
                 {phases.map(p => <Choice key={p.id} active={purpose === `phase:${p.id}`} onClick={() => setPurpose(`phase:${p.id}`)} title={p.investmentPhase} sub={`${ugx(p.programAmount - p.investmentAmount)} left`} />)}
-                {data.records.some(r => !r.admin) && <Choice active={purpose === 'fee'} onClick={() => setPurpose('fee')} title="Admin fee" />}
+                {data.records.some(r => !r.admin) && <Choice active={purpose === 'fee'} onClick={() => setPurpose('fee')} title="Membership fee" />}
               </div>
             </div>
           )}

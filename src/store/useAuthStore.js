@@ -5,7 +5,7 @@ import { loginWithGoogle } from '../site/memberApi'
 
 // Staff (ADMIN, CHAIRMAN, MANAGER, SECRETARY) each have a row in the Supabase table "profiles"
 // (see supabase/roles.sql). Roles live only in the database, never in this code.
-const ROLE_LABELS = { ADMIN: 'Admin', CHAIRMAN: 'Chairman', MANAGER: 'Manager', SECRETARY: 'Secretary' }
+const ROLE_LABELS = { ADMIN: 'Staff', CHAIRMAN: 'Chairman', MANAGER: 'Manager', SECRETARY: 'Secretary' }
 async function fetchStaffRole(userId) {
   const { data, error } = await supabase.from('profiles').select('role, active').eq('id', userId).maybeSingle()
   if (error) {

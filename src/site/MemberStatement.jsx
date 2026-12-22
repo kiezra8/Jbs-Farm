@@ -79,7 +79,7 @@ export default function MemberStatement({ data, memberNumber, initialDate }) {
           <div><div className="s-stat-label">Paid in</div><div className="s-green" style={{ fontWeight: 700 }}>{ugx(period.credit)}</div></div>
           <div><div className="s-stat-label">Taken out</div><div className="s-red" style={{ fontWeight: 700 }}>{ugx(period.debit)}</div></div>
         </div>
-        {scope !== 'phase' && <p className="s-muted" style={{ fontSize: 12.5, marginTop: 10 }}>The balance counts everything you have paid in, including your admin fee.</p>}
+        {scope !== 'phase' && <p className="s-muted" style={{ fontSize: 12.5, marginTop: 10 }}>The balance counts everything you have paid in, including your membership fee.</p>}
       </div>
 
       <div className="s-card" style={{ overflowX: 'auto' }}>

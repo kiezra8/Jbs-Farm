@@ -40,7 +40,7 @@ export default function Login() {
 
   const title = passwordRecovery ? 'Set a new password'
     : mode === 'forgot' ? 'Reset your password'
-    : 'Admin sign in'
+    : 'Staff sign in'
 
   return (
     <div className="min-h-screen flex items-center justify-center relative overflow-hidden"
@@ -100,7 +100,7 @@ export default function Login() {
             {!passwordRecovery && (
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Admin email"
+                <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email"
                   className="input-field pl-9" autoComplete="email" autoFocus required />
               </div>
             )}
