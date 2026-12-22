@@ -230,6 +230,73 @@ function StatusCheck({ onBack }) {
   )
 }
 
+// Opened from the "reset your password" email (or a link that no longer works)
+function ResetPassword() {
+  const navigate = useNavigate()
+  const [, setParams] = useSearchParams()
+  const { passwordRecovery, linkError, clearLinkError, setNewPassword, sendPasswordReset } = useAuthStore()
+  const [password, setPassword] = useState('')
+  const [confirm, setConfirm] = useState('')
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState('')
+  const [info, setInfo] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [expired, setExpired] = useState(!!linkError && !passwordRecovery)
+
+  const save = async (e) => {
+    e.preventDefault(); setError('')
+    if (password.length < 8) return setError('Choose a password of at least 8 characters.')
+    if (password !== confirm) return setError('The two passwords are not the same.')
+    setBusy(true)
+    try {
+      const who = await setNewPassword(password)
+      if (who === 'staff') navigate('/dashboard', { replace: true })
+      else setParams({ reset: '1' }, { replace: true }) // back to sign-in, with "Your new password is saved"
+    } catch (x) {
+      setError(x.message)
+      if (/expired/i.test(x.message)) setExpired(true)
+    } finally { setBusy(false) }
+  }
+  const resend = async (e) => {
+    e.preventDefault(); setError(''); setInfo('')
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your email address.')
+    setBusy(true)
+    try { await sendPasswordReset(email, '/account'); setInfo('We sent a new link to ' + email.trim() + '. Open it to choose your password.') }
+    catch (x) { setError(x.message) } finally { setBusy(false) }
+  }
+
+  if (expired) return (
+    <form onSubmit={resend} className="s-card" style={{ padding: 18, maxWidth: 440, margin: '0 auto' }}>
+      <h1 className="s-h2">Reset your password</h1>
+      <p className="s-muted" style={{ fontSize: 14, margin: '6px 0 14px' }}>This link has expired or was already used. Enter your email and we will send you a new one.</p>
+      <span className="s-label">Email</span>
+      <input type="email" className="s-input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
+      {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
+      {info && <div className="s-alert s-alert-ok" style={{ marginTop: 12 }}>{info}</div>}
+      <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
+        {busy ? <Loader2 size={18} className="s-spin" /> : <KeyRound size={18} />} Send me a new link
+      </button>
+      <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }}
+        onClick={() => { clearLinkError(); useAuthStore.setState({ passwordRecovery: false }) }}>Back to sign in</button>
+    </form>
+  )
+
+  return (
+    <form onSubmit={save} className="s-card" style={{ padding: 18, maxWidth: 440, margin: '0 auto' }}>
+      <h1 className="s-h2">Choose a new password</h1>
+      <p className="s-muted" style={{ fontSize: 14, margin: '6px 0 14px' }}>You will sign in with your email and this password.</p>
+      <span className="s-label">New password (8+ characters)</span>
+      <input type="password" className="s-input" value={password} onChange={e => setPassword(e.target.value)} autoComplete="new-password" required />
+      <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Type it again</span>
+      <input type="password" className="s-input" value={confirm} onChange={e => setConfirm(e.target.value)} autoComplete="new-password" required />
+      {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
+      <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
+        {busy ? <Loader2 size={18} className="s-spin" /> : <KeyRound size={18} />} Save my new password
+      </button>
+    </form>
+  )
+}
+
 function SignInPage({ onSignUp, onStatus, notice }) {
   const [params, setParams] = useSearchParams()
   const { signIn, signInWithGoogle, sendPasswordReset, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
@@ -266,7 +333,8 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   const [codeError, setCodeError] = useState('')
   const [codeBusy, setCodeBusy] = useState(false)
 
-  const [info, setInfo] = useState(params.get('reset') === '1' ? 'Your new password is saved. Sign in with it.' : '')
+  const [info, setInfo] = useState('')
+  useEffect(() => { if (params.get('reset') === '1') setInfo('Your new password is saved. Sign in with it.') }, [params])
   const submit = async (e) => {
     e.preventDefault()
     setBusy(true); setError(''); setInfo('')
@@ -280,7 +348,7 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   const forgot = async () => {
     setError(''); setInfo('')
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Type your email address above, then press Forgot password.')
-    try { await sendPasswordReset(email); setInfo('We sent a link to ' + email.trim() + '. Open it to choose a new password.') } catch (x) { setError(x.message) }
+    try { await sendPasswordReset(email, '/account'); setInfo('We sent a link to ' + email.trim() + '. Open it to choose a new password.') } catch (x) { setError(x.message) }
   }
 
   const submitCode = async (e) => {
@@ -395,6 +463,8 @@ export default function Account() {
   const go = (v) => setParams(v === 'choose' ? {} : { view: v })
 
   const isAdmin = useAuthStore(s => s.isAuthenticated)
+  const resetting = useAuthStore(s => s.passwordRecovery || !!s.linkError)
+  if (resetting) return <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}><ResetPassword /></div>
   if (isAdmin) return <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}><AdminAccount /></div>
   if (member) return <MemberPortal />
 

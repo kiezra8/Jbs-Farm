@@ -6,7 +6,10 @@ import { createClient } from '@supabase/supabase-js'
 const PUBLIC_URL = 'https://hkdcfkmtdlmslhasrnhv.supabase.co'
 const PUBLIC_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrZGNma210ZGxtc2xoYXNybmh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMDE2MDEsImV4cCI6MjA5OTY3NzYwMX0.TB27Z8U-xipyyHvOzxfk3ry0wk53mL7lN6j0824JGqQ'
 // Opened from a "reset your password" email (Supabase removes this from the address once it has read it)
-export const openedFromResetLink = typeof window !== 'undefined' && /type=recovery/.test(window.location.hash || '')
+const linkHash = typeof window !== 'undefined' ? new URLSearchParams((window.location.hash || '').replace(/^#/, '')) : new URLSearchParams()
+export const openedFromResetLink = linkHash.get('type') === 'recovery'
+// An email link that did not work (expired or already used): Supabase sends the person back with #error_code=...
+export const emailLinkError = linkHash.get('error_code') ? 'This link has expired or was already used. Ask for a new one below.' : ''
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || PUBLIC_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY

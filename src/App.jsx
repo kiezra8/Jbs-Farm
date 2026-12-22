@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from './store/useAuthStore'
 import { useUIStore } from './store/useUIStore'
 import { initSyncEngine, initFirebase, fetchAllFromFirebase } from './services/syncEngine'
@@ -49,6 +49,19 @@ const ProtectedRoute = () => {
   )
 }
 
+// A reset-password link can land on any page (for example the home page): take the person to the
+// page where they choose the new password. Staff use /login, members /account.
+function ResetLinkRedirect() {
+  const waiting = useAuthStore(s => s.passwordRecovery || !!s.linkError)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  useEffect(() => {
+    const page = pathname.replace(/\/+$/, '') || '/'
+    if (waiting && page !== '/login' && page !== '/account') navigate('/account', { replace: true })
+  }, [waiting, pathname])
+  return null
+}
+
 function App() {
   const { initTheme } = useUIStore()
   const { isAuthenticated, initAuth } = useAuthStore()
@@ -85,6 +98,7 @@ function App() {
   return (
     <BrowserRouter>
       <SeoManager />
+      <ResetLinkRedirect />
       <Routes>
         <Route path="/login" element={<Login />} />
 

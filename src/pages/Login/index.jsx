@@ -5,15 +5,16 @@ import { useAuthStore } from '../../store/useAuthStore'
 import { useNavigate, Link } from 'react-router-dom'
 
 export default function Login() {
-  const { signIn, sendPasswordReset, setNewPassword, isAuthenticated, passwordRecovery } = useAuthStore()
+  const { signIn, sendPasswordReset, setNewPassword, isAuthenticated, passwordRecovery, linkError, clearLinkError } = useAuthStore()
   const navigate = useNavigate()
-  const [mode, setMode] = useState('signin') // signin | forgot
+  const [mode, setMode] = useState(linkError ? 'forgot' : 'signin') // signin | forgot
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [showPw, setShowPw] = useState(false)
   const [error, setError] = useState('')
   const [info, setInfo] = useState('')
+  useEffect(() => { if (linkError) { setError(linkError); clearLinkError() } }, [linkError])
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {

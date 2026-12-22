@@ -3,7 +3,7 @@ import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
 import { loginWithGoogle, loginWithPassword, memberAuthBusy, holdMemberAuth, cleanEmail } from '../site/memberApi'
 import { useMemberSession } from '../site/useMemberSession'
-import { openedFromResetLink } from '../services/supabaseClient'
+import { openedFromResetLink, emailLinkError } from '../services/supabaseClient'
 
 // Staff (ADMIN, CHAIRMAN, MANAGER, SECRETARY) each have a row in the Supabase table "profiles"
 // (see supabase/roles.sql). Roles live only in the database, never in this code.
@@ -25,7 +25,8 @@ export const useAuthStore = create(
     (set, get) => ({
       isAuthenticated: false,
       authReady: false,        // true once the saved Supabase session has been checked
-      passwordRecovery: false, // true after opening a password-reset link
+      passwordRecovery: openedFromResetLink, // true after opening a password-reset link
+      linkError: emailLinkError,             // the reset link did not work
       user: null,
       googleLogin: null, // { account } or { error } after a member's "Continue with Google" (not saved)
 
@@ -35,7 +36,7 @@ export const useAuthStore = create(
           let role = null
           if (session) { try { role = await fetchStaffRole(session.user.id) } catch { role = null } }
           if (memberAuthBusy()) return // a member signing up or in: that code closes the login itself
-          if (session && !role && (get().passwordRecovery || openedFromResetLink)) {
+          if (session && !role && get().passwordRecovery) {
             // A member choosing a new password from the email link: keep the login until it is saved
             set({ isAuthenticated: false, user: null, authReady: true, passwordRecovery: true })
             return
@@ -101,17 +102,25 @@ export const useAuthStore = create(
 
       clearGoogleLogin: () => set({ googleLogin: null }),
 
-      sendPasswordReset: async (email) => {
+      clearLinkError: () => set({ linkError: '' }),
+
+      // back: the page the email link opens (members /account, staff /login)
+      sendPasswordReset: async (email, back = '/login') => {
         const mail = cleanEmail(email)
         if (!mail) throw new Error('Type your email address first.')
-        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${window.location.origin}/login` })
+        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${window.location.origin}${back}` })
         if (error) throw new Error(/rate|seconds/i.test(error.message) ? 'A link was sent a moment ago. Please wait a minute and try again.' : error.message)
       },
 
       // Returns 'staff' or 'member'. A member then signs in again with the new password.
       setNewPassword: async (password) => {
         const { data, error } = await supabase.auth.updateUser({ password })
-        if (error) throw new Error(error.message)
+        if (error) {
+          if (/session|jwt|expired/i.test(error.message)) throw new Error('This link has expired. Ask for a new one.')
+          if (/different from the old/i.test(error.message)) throw new Error('Choose a password different from your old one.')
+          if (/weak|characters/i.test(error.message)) throw new Error('Choose a stronger password: at least 8 characters, mixing letters and numbers.')
+          throw new Error(error.message)
+        }
         let role = null
         try { role = await fetchStaffRole(data.user.id) } catch { role = null }
         if (role) { set({ passwordRecovery: false, isAuthenticated: true, user: staffUser(role) }); return 'staff' }
