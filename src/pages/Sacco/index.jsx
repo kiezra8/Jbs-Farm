@@ -9,7 +9,9 @@ import { formatUGX } from '../../utils/formatters'
 import { format } from 'date-fns'
 import * as XLSX from 'xlsx'
 import MemberDetailsModal from './MemberDetailsModal'
+import BankLedger from './BankLedger'
 import Finance from '../Finance'
+import { BANK_OPENING, isNonCash } from '../../utils/bankLedger'
 import { exportToPDF, exportToExcel } from '../../utils/exporters'
 
 export default function Sacco() {
@@ -29,6 +31,7 @@ export default function Sacco() {
     convertSavingsToShares,
     updateInvestor, 
     addTransaction, 
+    updateTransaction,
     deleteTransaction,
     toggleBankedStatus,
     bankAirtelTransactions,
@@ -409,6 +412,8 @@ export default function Sacco() {
     e.preventDefault()
     if (editingMember) {
       await updateYear2Member(editingMember.id, year2Form)
+    } else if (isYear3) {
+      await addYear2Member(year2Form, 'Financial Year 3', '2027')
     } else {
       await addYear2Member(year2Form)
     }
@@ -499,6 +504,11 @@ export default function Sacco() {
   const year1Members = members.filter(m => m.sheetSource === 'Financial Year 1' || m.sheetSource === 'GENERAL MEMBERSHIP' || m.sheetSource === 'Both Years')
   const year2Members = members.filter(m => m.sheetSource === 'Financial Year 2' || m.sheetSource === 'JUNE MEMBERSHIP' || (m.sheetSource === 'Both Years' && yearlySavings.some(y => y.memberId === m.id && y.year === '2026-2027')))
 
+  const year3Members = members.filter(m => m.sheetSource === 'Financial Year 3')
+  const isYear3 = activeTab === 'year3'
+  const lateYearMembers = isYear3 ? year3Members : year2Members
+  const lateYearLabel = isYear3 ? 'Financial Year 3' : 'Financial Year 2'
+
   // ─── Helper to identify if any member is an investor (uses 2-familiar-name matching) ─
   const getInvestorForMember = (row) => {
     if (!row) return null
@@ -536,7 +546,7 @@ export default function Sacco() {
     const invMatch = invType.includes(q) || (q === 'investor' && !!invType)
     return nameMatch || invMatch
   })
-  const filteredYear2 = year2Members.filter(m => {
+  const filteredYear2 = lateYearMembers.filter(m => {
     const q = searchQuery.toLowerCase().trim()
     if (!q) return true
     const nameMatch = (m.name || '').toLowerCase().includes(q)
@@ -552,6 +562,7 @@ export default function Sacco() {
     if (investorTypeFilter === 'Money Maker') matchesType = cat === 'money maker'
     else if (investorTypeFilter === 'New Farmer') matchesType = cat === 'new farmer'
     else if (investorTypeFilter === 'Money & Farmer') matchesType = cat === 'money & farmer'
+    else if (investorTypeFilter === 'Goat Project') matchesType = cat === 'goat project'
     else matchesType = true
     return matchesSearch && matchesStatus && matchesType
   })
@@ -575,12 +586,12 @@ export default function Sacco() {
   const y1Withdrawable = year1Members.reduce((sum, m) => sum + (Number(m.withdrawable) || 0), 0)
 
   // Year 2 Stats
-  const y2TotalPaid = year2Members.reduce((sum, m) => sum + (Number(m.total) || 0), 0)
-  const y2Shares = year2Members.reduce((sum, m) => sum + (Number(m.shares) || 0), 0)
-  const y2Admin = year2Members.reduce((sum, m) => sum + (Number(m.admin) || 0), 0)
-  const y2Savings = year2Members.reduce((sum, m) => sum + (Number(m.savings) || 0), 0)
-  const y2Mandatory = year2Members.reduce((sum, m) => sum + (Number(m.mandatory) || 0), 0)
-  const y2Difference = year2Members.reduce((sum, m) => sum + (Number(m.difference) || 0), 0)
+  const y2TotalPaid = lateYearMembers.reduce((sum, m) => sum + (Number(m.total) || 0), 0)
+  const y2Shares = lateYearMembers.reduce((sum, m) => sum + (Number(m.shares) || 0), 0)
+  const y2Admin = lateYearMembers.reduce((sum, m) => sum + (Number(m.admin) || 0), 0)
+  const y2Savings = lateYearMembers.reduce((sum, m) => sum + (Number(m.savings) || 0), 0)
+  const y2Mandatory = lateYearMembers.reduce((sum, m) => sum + (Number(m.mandatory) || 0), 0)
+  const y2Difference = lateYearMembers.reduce((sum, m) => sum + (Number(m.difference) || 0), 0)
 
   // Investors Stats
   const invTotalPaid = investors.reduce((sum, i) => sum + (Number(i.investmentAmount) || 0), 0)
@@ -744,17 +755,21 @@ export default function Sacco() {
           ? <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">Year 1</span>
           : (saccoMember.sheetSource === 'Financial Year 2' || saccoMember.sheetSource === 'JUNE MEMBERSHIP')
             ? <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-teal-500/15 text-teal-400 border border-teal-500/25">Year 2</span>
-            : null
+            : saccoMember.sheetSource === 'Financial Year 3'
+              ? <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-500/15 text-blue-400 border border-blue-500/25">Year 3</span>
+              : null
         : null
       return (
         <div className="flex items-center gap-1.5 flex-wrap">
           <span className="font-semibold text-white text-sm">{val}</span>
           {yearBadge}
+          <span className="text-[10px] text-slate-400">{row.investmentPhase}</span>
         </div>
       )
     }},
     { key: 'category', label: 'CATEGORY', render: (v, row) => {
       const cat = row.category || row.investorType || v || 'Money Maker'
+      if (cat === 'Goat Project') return <span className="px-2.5 py-1 rounded-full text-[10px] font-bold border bg-blue-500/20 text-blue-400 border-blue-500/30">Goat Project</span>
       const isMM = cat.toLowerCase().includes('money')
       const isNF = cat.toLowerCase().includes('farmer')
       let label = 'Money Maker'
@@ -848,6 +863,9 @@ export default function Sacco() {
       }
       if (source === 'Financial Year 2' || source === 'JUNE MEMBERSHIP') {
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-500/15 text-teal-400 border border-teal-500/25">Financial Year 2</span>
+      }
+      if (source === 'Financial Year 3') {
+        return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/25">Financial Year 3</span>
       }
       if (source === 'INVESTMENT PHASE' || source === 'Investment Club') {
         return <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-400 border border-purple-500/25">Investment Club</span>
@@ -970,6 +988,7 @@ export default function Sacco() {
         {[
           { id: 'year1', label: `Financial Year 1 (${year1Members.length})`, icon: Coins },
           { id: 'year2', label: `Financial Year 2 (${year2Members.length})`, icon: TrendingUp },
+          { id: 'year3', label: `Financial Year 3 (${year3Members.length})`, icon: TrendingUp },
           { id: 'investors', label: `Investment Club (${investors.length})`, icon: Wallet },
           { id: 'members', label: `Members Directory (${members.length})`, icon: Users },
           { id: 'accounts', label: 'Accounts Ledger', icon: PiggyBank },
@@ -1027,19 +1046,19 @@ export default function Sacco() {
                 </>
               )}
 
-              {activeTab === 'year2' && (
+              {(activeTab === 'year2' || isYear3) && (
                 <>
-                  <button onClick={() => year2ExcelRef.current?.click()} className="btn-secondary text-white flex items-center gap-1.5 py-1.5 px-3 text-xs">
+                  {!isYear3 && <button onClick={() => year2ExcelRef.current?.click()} className="btn-secondary text-white flex items-center gap-1.5 py-1.5 px-3 text-xs">
                     <Upload size={13} /> Import Year 2 Excel
-                  </button>
-                  <button onClick={() => exportToExcel({ title: 'SACCO Financial Year 2', columns: year2Columns, rows: filteredYear2, filename: 'SACCO_Financial_Year_2' })} className="btn-secondary text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs">
+                  </button>}
+                  <button onClick={() => exportToExcel({ title: `SACCO ${lateYearLabel}`, columns: year2Columns, rows: filteredYear2, filename: `SACCO_${lateYearLabel.replace(/ /g, '_')}` })} className="btn-secondary text-emerald-400 border border-emerald-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs">
                     <FileSpreadsheet size={13} /> Export Excel
                   </button>
-                  <button onClick={() => exportToPDF({ title: 'SACCO Financial Year 2', columns: year2Columns, rows: filteredYear2, filename: 'SACCO_Financial_Year_2' })} className="btn-secondary text-red-400 border border-red-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs">
+                  <button onClick={() => exportToPDF({ title: `SACCO ${lateYearLabel}`, columns: year2Columns, rows: filteredYear2, filename: `SACCO_${lateYearLabel.replace(/ /g, '_')}` })} className="btn-secondary text-red-400 border border-red-500/30 flex items-center gap-1.5 py-1.5 px-3 text-xs">
                     <FileText size={13} /> Export PDF
                   </button>
                   <button onClick={() => { setEditingMember(null); setYear2Form(initialYear2Form); setIsYear2ModalOpen(true) }} className="btn-primary py-1.5 px-3 text-xs flex items-center gap-1.5">
-                    <Plus size={13} /> Add Year 2 Member
+                    <Plus size={13} /> Add {isYear3 ? 'Year 3' : 'Year 2'} Member
                   </button>
                 </>
               )}
@@ -1164,20 +1183,20 @@ export default function Sacco() {
       )}
 
       {/* ─── TAB 2: FINANCIAL YEAR 2 ────────────────────────────────────────── */}
-      {activeTab === 'year2' && (
+      {(activeTab === 'year2' || isYear3) && (
         <div className="space-y-4">
           {/* Banner Card */}
           <div className="glass-card p-4 border-l-4 border-blue-500 bg-gradient-to-r from-blue-950/30 to-slate-900/60 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 bg-blue-500/10 px-2.5 py-0.5 rounded-full border border-blue-500/20">
-                MODULE 2
+                {isYear3 ? 'YEAR 3' : 'MODULE 2'}
               </span>
-              <h2 className="text-base font-bold text-white mt-1">JB'S TEAM 100 MODERN FARMERS SACCO F/Y JUNE 26 - JUNE 27 MEMBERS.</h2>
-              <p className="text-xs text-slate-400">Financial Year 2: June 2026 – June 2027</p>
+              <h2 className="text-base font-bold text-white mt-1">JB'S TEAM 100 MODERN FARMERS SACCO {isYear3 ? 'F/Y JULY 26 - DEC 27' : 'F/Y JUNE 26 - JUNE 27'} MEMBERS.</h2>
+              <p className="text-xs text-slate-400">{isYear3 ? 'Financial Year 3: July 2026 – December 2027' : 'Financial Year 2: June 2026 – June 2027'}</p>
             </div>
             <div className="text-right">
               <span className="text-xs text-slate-400">Members Count:</span>
-              <span className="text-lg font-bold text-blue-400 ml-2">{year2Members.length}</span>
+              <span className="text-lg font-bold text-blue-400 ml-2">{lateYearMembers.length}</span>
             </div>
           </div>
 
@@ -1211,7 +1230,7 @@ export default function Sacco() {
 
           {/* Full Grid Table */}
           <div className="overflow-x-auto">
-            <DataTable columns={year2Columns} data={filteredYear2} pageSize={15} />
+            <DataTable key={activeTab} columns={year2Columns} data={filteredYear2} pageSize={15} />
           </div>
         </div>
       )}
@@ -1226,7 +1245,7 @@ export default function Sacco() {
                 MODULE 3
               </span>
               <h2 className="text-base font-bold text-white mt-1">JBS INVESTMENT CLUB</h2>
-              <p className="text-xs text-slate-400">Investment Club Phase 1 &amp; Phase 2 Investor Portfolio</p>
+              <p className="text-xs text-slate-400">Investment Club Phase 3 and Phase 4 (goats) Investor Portfolio</p>
             </div>
             <div className="text-right">
               <span className="text-xs text-slate-400">Investors Count:</span>
@@ -1286,6 +1305,7 @@ export default function Sacco() {
               { label: 'Money Maker', value: 'Money Maker', count: invMoneyMakerCount, color: 'amber' },
               { label: 'New Farmer', value: 'New Farmer', count: invNewFarmerCount, color: 'emerald' },
               { label: 'Money & Farmer', value: 'Money & Farmer', count: invMoneyFarmerCount, color: 'indigo' },
+              { label: 'Phase 4 Goats', value: 'Goat Project', count: investors.filter(i => i.category === 'Goat Project').length, color: 'purple' },
               { label: 'Cleared', value: '__CLEARED__', count: invClearedCount, color: 'green' },
               { label: 'Pending', value: '__PENDING__', count: invPendingCount, color: 'orange' },
             ].map(f => {
@@ -1336,10 +1356,11 @@ export default function Sacco() {
       {/* ─── TAB 5: ACCOUNTS LEDGER ─────────────────────────────────────────── */}
       {activeTab === 'accounts' && (
         <div className="space-y-6">
-          {/* Top Macro Financial Status */}
+          <BankLedger transactions={transactions} members={members} addTransaction={addTransaction} updateTransaction={updateTransaction} />
+
           {/* Cumulative Common Banking Status (All Collections Banked vs Not Banked) */}
           {(() => {
-            const allIncomeTxs = transactions.filter(t => t.type === 'Income')
+            const allIncomeTxs = transactions.filter(t => t.type === 'Income' && !isNonCash(t) && t.category !== BANK_OPENING)
             const cumulativeTotal = allIncomeTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const cumulativeBanked = allIncomeTxs.filter(t => t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const cumulativeUnbanked = cumulativeTotal - cumulativeBanked
@@ -1412,7 +1433,7 @@ export default function Sacco() {
             const isToday = activeDate === todayStr
 
             // Day's transactions
-            const dayTxs = transactions.filter(t => (t.date || '').startsWith(activeDate))
+            const dayTxs = transactions.filter(t => (t.date || '').startsWith(activeDate) && !isNonCash(t) && t.category !== BANK_OPENING)
             const dayIncome = dayTxs.filter(t => t.type === 'Income').reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const dayExpense = dayTxs.filter(t => t.type === 'Expense').reduce((s, t) => s + (Number(t.amount) || 0), 0)
             const dayNet = dayIncome - dayExpense
@@ -1452,7 +1473,7 @@ export default function Sacco() {
             const totalToBeBanked = mtnUnbanked + airtelUnbanked + bankUnbanked + cashUnbanked
 
             // Cumulative pending airtel across all days
-            const allPendingAirtel = transactions.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && !t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
+            const allPendingAirtel = transactions.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && t.type === 'Income' && !t.isBanked).reduce((s, t) => s + (Number(t.amount) || 0), 0)
 
             const isMonday = new Date().getDay() === 1
 
@@ -1844,12 +1865,12 @@ export default function Sacco() {
       <Modal
         isOpen={isYear2ModalOpen}
         onClose={() => { setIsYear2ModalOpen(false); setEditingMember(null) }}
-        title={editingMember ? "Edit Financial Year 2 Record" : "Add Financial Year 2 Member"}
+        title={editingMember ? `Edit ${lateYearLabel} Record` : `Add ${lateYearLabel} Member`}
       >
         <form onSubmit={handleSaveYear2} className="space-y-4">
           <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs text-blue-300 flex items-center justify-between">
-            <span className="font-semibold">JB'S TEAM 100 MODERN FARMERS SACCO — YEAR 2</span>
-            <span className="font-mono">F/Y June 26 – June 27</span>
+            <span className="font-semibold">JB'S TEAM 100 MODERN FARMERS SACCO — {isYear3 ? 'YEAR 3' : 'YEAR 2'}</span>
+            <span className="font-mono">{isYear3 ? 'F/Y July 26 – Dec 27' : 'F/Y June 26 – June 27'}</span>
           </div>
 
           <div>
@@ -2387,7 +2408,7 @@ export default function Sacco() {
         isOpen={isClearAllOpen}
         onClose={() => setIsClearAllOpen(false)}
         title="Delete All SACCO Data"
-        message="Are you sure you want to completely delete all SACCO records (Financial Year 1, Financial Year 2, and Investment Club)? This will wipe both local storage and the cloud database clean so you can import your Excel files fresh from a blank slate. (This does NOT touch cattle, milk, breeding, or farm finances)."
+        message="Are you sure you want to completely delete all SACCO records (Financial Year 1, 2 and 3, and Investment Club)? This will wipe both local storage and the cloud database clean so you can import your Excel files fresh from a blank slate. (This does NOT touch cattle, milk, breeding, or farm finances)."
         confirmText="Yes, Delete Everything"
         onConfirm={async () => {
           await clearDatabase()

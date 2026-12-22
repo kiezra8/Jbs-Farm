@@ -1,7 +1,10 @@
 // Data access for the public website, the member portal and the admin's
 // Members Portal page. Tables are created by supabase/member_portal_schema.sql.
+// The tables are open to signed-in staff only. Visitors and members go through the
+// database functions in supabase/lock_tables.sql, which check the member number.
 import { supabase } from '../services/supabaseClient'
-import { restoreFromSupabase } from '../services/supabaseSyncEngine'
+import { restoreFromSupabase, fetchAllSaccoFromSupabase } from '../services/supabaseSyncEngine'
+import { useMemberSession } from './useMemberSession'
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O, 1/I
 
@@ -13,6 +16,28 @@ function fail(error, fallback) {
     throw new Error('This service is temporarily unavailable. Please try again later.')
   }
   throw new Error(error.message || fallback)
+}
+
+const deactivated = (reason) => `This account has been deactivated${reason ? `: ${reason}` : '.'} Please contact the admin.`
+
+async function call(fn, args = {}) {
+  const { data, error } = await supabase.rpc(fn, args)
+  if (error?.code === 'PGRST202') {
+    console.warn('[member portal] database function missing: run supabase/lock_tables.sql', error)
+    throw new Error('This service is temporarily unavailable. Please try again later.')
+  }
+  fail(error, 'Please try again')
+  return data
+}
+
+// Same, for the member logged in on this device
+async function callAsMember(fn, args = {}) {
+  const code = useMemberSession.getState().member?.accessCode
+  if (!code) throw new Error('Log in with your member number first.')
+  const data = await call(fn, { p_code: code, ...args })
+  if (data?.error === 'inactive') throw new Error(deactivated(data.reason))
+  if (data?.error) throw new Error('Your member number is no longer valid. Please contact the admin.')
+  return data
 }
 
 export function phoneKey(phone) {
@@ -35,153 +60,126 @@ export function generateAccessCode() {
 }
 
 // ─── Sign-up ─────────────────────────────────────────────────
-export async function submitApplication(form) {
-  const compact = v => String(v || '').trim().replace(/[\s\-().]/g, '')
-  const record = {
-    ...form,
-    phone: compact(form.phone),
-    nokPhone: compact(form.nokPhone),
-    status: 'pending',
-    createdAt: new Date().toISOString(),
-  }
-  const { data, error } = await supabase.from('memberApplications').insert(record).select('id').single()
-  fail(error, 'Could not submit your application')
-  return data
+/**
+ * Sign up. An existing member proved by their phone number or a receipt gets their member
+ * number at once; everyone else waits for the admin. Returns the new account, or null when waiting.
+ */
+export async function signUp(form, { receiptNo = '', receiptAmount = '' } = {}) {
+  const data = await call('member_sign_up', { p_form: form, p_receipt: receiptNo, p_amount: receiptAmount })
+  return data?.account || null
 }
 
 export async function checkApplicationStatus(phone) {
-  const key = phoneKey(phone)
-  if (key.length < 9) throw new Error('Enter the phone number you used to sign up.')
-  const { data, error } = await supabase
-    .from('memberApplications')
-    .select('phone, status, decisionReason, createdAt, decidedAt')
-    .ilike('phone', `%${key}`)
-    .order('createdAt', { ascending: false })
-    .limit(10)
-  fail(error, 'Could not check status')
-  return (data || []).find(a => phoneKey(a.phone) === key) || null
+  if (phoneKey(phone).length < 9) throw new Error('Enter the phone number you used to sign up.')
+  return call('application_status', { p_phone: phone })
 }
 
 // ─── Member login & portal ───────────────────────────────────
-export async function findAccountByCode(code) {
-  const formatted = formatCode(code)
-  if (!formatted) return null
-  const { data, error } = await supabase.from('memberAccounts').select('*').eq('accessCode', formatted).maybeSingle()
-  fail(error, 'Could not check the code')
-  return data
-}
-
 export async function loginWithCode(code) {
-  const account = await findAccountByCode(code)
-  if (!account) throw new Error('That code was not found. Check it and try again, or contact the admin.')
-  if (account.status !== 'active') {
-    throw new Error(`This account has been deactivated${account.statusReason ? `: ${account.statusReason}` : '.'} Please contact the admin.`)
-  }
-  supabase.from('memberAccounts').update({ lastLoginAt: new Date().toISOString() }).eq('id', account.id).then(() => {})
-  return account
+  const data = await call('member_login', { p_code: code })
+  if (data.error === 'inactive') throw new Error(deactivated(data.reason))
+  if (data.error) throw new Error('That code was not found. Check it and try again, or contact the admin.')
+  return data.account
 }
 
-// "Continue with Google": the Google email must match the email on an approved application.
-export async function loginWithGoogleEmail(email) {
-  const wanted = String(email || '').trim().toLowerCase()
-  if (!wanted) throw new Error('Google did not share an email address.')
-  const { data: apps, error } = await supabase
-    .from('memberApplications')
-    .select('id, memberId, email, status')
-    .eq('status', 'approved')
-    .ilike('email', wanted)
-  fail(error, 'Could not check your Google account')
-  const app = (apps || []).find(a => String(a.email || '').trim().toLowerCase() === wanted)
-  if (!app) throw new Error('No member account uses this Google account. Log in with your member code, or sign up.')
-  let { data: account, error: e2 } = await supabase.from('memberAccounts').select('*').eq('applicationId', app.id).maybeSingle()
-  fail(e2, 'Could not check your Google account')
-  if (!account && app.memberId) {
-    const r = await supabase.from('memberAccounts').select('*').eq('memberId', app.memberId).maybeSingle()
-    fail(r.error, 'Could not check your Google account')
-    account = r.data
-  }
-  if (!account) throw new Error('Your application is approved but your account is not ready yet. Please contact the admin.')
-  if (account.status !== 'active') {
-    throw new Error(`This account has been deactivated${account.statusReason ? `: ${account.statusReason}` : '.'} Please contact the admin.`)
-  }
-  supabase.from('memberAccounts').update({ lastLoginAt: new Date().toISOString() }).eq('id', account.id).then(() => {})
-  return account
+// Is this device's member still allowed in? Returns '' when yes, otherwise what to tell them.
+export async function checkSession({ accessCode, memberId }) {
+  const data = await call('member_login', { p_code: accessCode })
+  if (data.error === 'inactive') return deactivated(data.reason)
+  if (data.error || data.account.memberId !== memberId) return 'Your access code is no longer valid. Please contact the admin.'
+  return ''
 }
 
-export async function getPortalData(memberId) {
-  const [m, sh, sv, ys, inv, tx] = await Promise.all([
-    supabase.from('saccoMembers').select('*').eq('id', memberId).maybeSingle(),
-    supabase.from('saccoShares').select('*').eq('memberId', memberId).maybeSingle(),
-    supabase.from('saccoSavings').select('*').eq('memberId', memberId).maybeSingle(),
-    supabase.from('saccoYearlySavings').select('*').eq('memberId', memberId),
-    supabase.from('saccoInvestors').select('*').eq('memberId', memberId),
-    supabase.from('saccoTransactions').select('*').like('description', `[mid:${memberId}]%`).order('date', { ascending: false }),
-  ])
-  for (const r of [m, sh, sv, ys, inv, tx]) fail(r.error, 'Could not load your account')
+// "Continue with Google": called while Google's session is still open, so the database
+// reads the email from Google itself. It must match the email on an approved application.
+export async function loginWithGoogle() {
+  const data = await call('member_login_google')
+  if (data.error === 'inactive') throw new Error(deactivated(data.reason))
+  if (data.error) throw new Error('No member account uses this Google account. Log in with your member code, or sign up.')
+  return data.account
+}
+
+// Everything the logged-in member owns, over all their financial years and categories
+export async function getPortalData() {
+  const d = await callAsMember('member_portal')
+  const member = d.records.find(r => r.id === d.memberId)
+  if (!member) return { member: null }
+  const of = (rows, id, k) => rows.filter(r => r.memberId === id).reduce((s, r) => s + (Number(r[k]) || 0), 0)
+  const records = d.records.map(r => ({ id: r.id, label: r.sheetSource || 'My account', shares: of(d.shares, r.id, 'shareCount'), savings: of(d.savings, r.id, 'savingAmount'), admin: Number(r.admin) || 0 }))
+  const sum = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0)
+  const first = (k) => member[k] || d.records.find(r => r[k])?.[k] || ''
   return {
-    member: m.data ? restoreFromSupabase('saccoMembers', m.data) : null,
-    shares: sh.data,
-    savings: sv.data,
-    yearlySavings: (ys.data || []).sort((a, b) => String(b.year).localeCompare(String(a.year))),
-    investor: (inv.data || [])[0] || null,
-    transactions: (tx.data || []).map(t => restoreFromSupabase('saccoTransactions', t)),
+    member: { ...restoreFromSupabase('saccoMembers', member), photo: first('photo'), phone: first('phone') },
+    records,
+    shareCount: sum(records, 'shares'),
+    savingsBalance: sum(records, 'savings'),
+    mandatory: sum(d.records, 'mandatory'),
+    withdrawable: sum(d.records, 'withdrawable'),
+    canWithdraw: Number(d.canWithdraw) || 0, // less withdrawals already ordered
+    orders: (d.orders || []).reverse(),
+    yearlySavings: d.yearlySavings.sort((a, b) => String(b.year).localeCompare(String(a.year))),
+    investments: d.investments.sort((a, b) => String(a.investmentPhase).localeCompare(String(b.investmentPhase))),
+    transactions: d.transactions.map(t => restoreFromSupabase('saccoTransactions', t)),
   }
 }
 
-// ─── Savings goals ───────────────────────────────────────────
-export async function listGoals(memberId) {
-  const { data, error } = await supabase.from('savingsGoals').select('*').eq('memberId', memberId).order('createdAt')
-  fail(error, 'Could not load plans')
+// ─── Savings goals (the logged-in member's own) ──────────────
+export const listGoals = async () => (await callAsMember('member_goals')).rows
+export const addGoal = ({ title, targetAmount, targetDate }) =>
+  callAsMember('member_goal_add', { p_title: title, p_amount: targetAmount, p_date: targetDate })
+export const deleteGoal = (id) => callAsMember('member_goal_delete', { p_id: id })
+
+// ─── Chat: member side ───────────────────────────────────────
+export const getMyChat = () => callAsMember('member_chat') // { rows, orders }
+export const sendMyMessage = (body) => callAsMember('member_chat_send', { p_body: body })
+export const markMyChatRead = () => callAsMember('member_chat_read')
+export const countMyUnread = async () => (await callAsMember('member_chat_unread')).count
+
+// Deposits, withdrawals and shares ordered in the chat (rules are in the database functions)
+export const placeOrder = (order) => callAsMember('member_order_place', { p_order: order })
+export const stepOrder = (id, step, tid = '') => callAsMember('member_order_step', { p_id: id, p_step: step, p_tid: tid })
+
+// ─── Orders: admin side ──────────────────────────────────────
+export async function listOrders() {
+  const { data, error } = await supabase.from('memberOrders').select('*').order('createdAt', { ascending: false }).limit(1000)
+  fail(error, 'Could not load the orders')
   return data || []
 }
-export async function addGoal(goal) {
-  const { error } = await supabase.from('savingsGoals').insert({ ...goal, createdAt: new Date().toISOString() })
-  fail(error, 'Could not save the plan')
-}
-export async function deleteGoal(id) {
-  const { error } = await supabase.from('savingsGoals').delete().eq('id', id)
-  fail(error, 'Could not remove the plan')
+export const orderAccount = (id) => call('order_account', { p_id: id })
+export const orderPayTo = (id, details) => call('order_pay_to', { p_id: id, p_details: details })
+export const orderReject = (id, reason) => call('order_reject', { p_id: id, p_reason: reason })
+export async function orderConfirm(id, { reason, record, free, ref }) {
+  await call('order_confirm', { p_id: id, p_reason: reason, p_record: record || null, p_free: free || 0, p_ref: ref || '' })
+  fetchAllSaccoFromSupabase() // the balances on this device follow
 }
 
-// ─── Chat ────────────────────────────────────────────────────
+// ─── Chat: admin side ────────────────────────────────────────
 export async function listMessages(memberId) {
-  let q = supabase.from('chatMessages').select('*').order('createdAt', { ascending: true }).limit(2000)
+  let q = supabase.from('chatMessages').select('*').order('createdAt', { ascending: false }).limit(1000)
   if (memberId) q = q.eq('memberId', memberId)
   const { data, error } = await q
   fail(error, 'Could not load messages')
-  return data || []
+  return (data || []).reverse()
 }
 
-export async function sendMessage(memberId, sender, body) {
+export async function sendMessage(memberId, body) {
   const text = String(body || '').trim()
   if (!text) return
   const { error } = await supabase.from('chatMessages').insert({
-    memberId, sender, body: text,
-    readByAdmin: sender === 'admin', readByMember: sender === 'member',
-    createdAt: new Date().toISOString(),
+    memberId, sender: 'admin', body: text, readByAdmin: true, readByMember: false, createdAt: new Date().toISOString(),
   })
   fail(error, 'Message not sent')
 }
 
-export async function markChatRead(memberId, reader) {
-  const col = reader === 'admin' ? 'readByAdmin' : 'readByMember'
-  await supabase.from('chatMessages').update({ [col]: true }).eq('memberId', memberId).eq(col, false)
+export async function markChatRead(memberId) {
+  await supabase.from('chatMessages').update({ readByAdmin: true }).eq('memberId', memberId).eq('readByAdmin', false)
 }
 
-export async function countUnreadForMember(memberId) {
-  const { count } = await supabase.from('chatMessages').select('id', { count: 'exact', head: true })
-    .eq('memberId', memberId).eq('readByMember', false)
-  return count || 0
-}
-
-/** Live updates for chat. Returns an unsubscribe function. */
-export function subscribeChat(memberId, onChange) {
+/** Live updates for the admin's chat. Returns an unsubscribe function. */
+export function subscribeChat(onChange) {
   const channel = supabase
-    .channel(`chat-${memberId || 'all'}-${Math.random().toString(36).slice(2, 8)}`)
-    .on('postgres_changes', {
-      event: '*', schema: 'public', table: 'chatMessages',
-      ...(memberId ? { filter: `memberId=eq.${memberId}` } : {}),
-    }, onChange)
+    .channel(`chat-${Math.random().toString(36).slice(2, 8)}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chatMessages' }, onChange)
     .subscribe()
   return () => supabase.removeChannel(channel)
 }

@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Send, ArrowLeft, Loader2, Search, Plus } from 'lucide-react'
-import { listMessages, sendMessage, markChatRead, subscribeChat, listAccounts } from './memberApi'
+import { listMessages, sendMessage, markChatRead, subscribeChat, listAccounts, listOrders } from './memberApi'
+import ChatRows from './ChatRows'
+import { needsAdmin } from './MoneyOrders'
 
 const timeOf = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 
 // Chat for the signed-in admin: every member's conversation, newest first.
 export default function AdminChat() {
   const [messages, setMessages] = useState([])
+  const [orders, setOrders] = useState([])
   const [accounts, setAccounts] = useState([])
   const [active, setActive] = useState(null)
   const [text, setText] = useState('')
@@ -17,13 +20,16 @@ export default function AdminChat() {
   const bottomRef = useRef(null)
 
   const load = async () => {
-    try { setMessages(await listMessages(null)); setError('') } catch (e) { setError(e.message) } finally { setLoading(false) }
+    try {
+      const [m, o] = await Promise.all([listMessages(null), listOrders()])
+      setMessages(m); setOrders(o); setError('')
+    } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
 
   useEffect(() => {
     load()
     listAccounts().then(setAccounts).catch(() => {})
-    const unsub = subscribeChat(null, load)
+    const unsub = subscribeChat(load)
     const t = setInterval(load, 10000)
     return () => { unsub(); clearInterval(t) }
   }, [])
@@ -36,15 +42,18 @@ export default function AdminChat() {
       if (m.sender === 'member' && !m.readByAdmin) t.unread++
       map.set(m.memberId, t)
     }
-    return [...map.values()].sort((a, b) => new Date(b.last.createdAt) - new Date(a.last.createdAt))
-  }, [messages])
+    const open = new Set(orders.filter(needsAdmin).map(o => o.memberId))
+    return [...map.values()].sort((a, b) => open.has(b.memberId) - open.has(a.memberId) || new Date(b.last.createdAt) - new Date(a.last.createdAt))
+  }, [messages, orders])
 
   const nameOf = (id) => accounts.find(a => a.memberId === id)?.memberName || 'Member'
   const thread = messages.filter(m => m.memberId === active)
+  const waiting = (id) => orders.filter(o => o.memberId === id && needsAdmin(o)).length
+  const payDetails = [...new Set(orders.map(o => o.payTo).filter(Boolean))].slice(0, 10)
 
   useEffect(() => {
     if (!active) return
-    if (thread.some(m => m.sender === 'member' && !m.readByAdmin)) markChatRead(active, 'admin').then(load)
+    if (thread.some(m => m.sender === 'member' && !m.readByAdmin)) markChatRead(active).then(load)
     bottomRef.current?.scrollIntoView({ block: 'end' })
   }, [active, thread.length])
 
@@ -52,7 +61,7 @@ export default function AdminChat() {
     e.preventDefault()
     if (!text.trim() || !active || sending) return
     setSending(true)
-    try { await sendMessage(active, 'admin', text); setText(''); await load() } catch (x) { setError(x.message) } finally { setSending(false) }
+    try { await sendMessage(active, text); setText(''); await load() } catch (x) { setError(x.message) } finally { setSending(false) }
   }
 
   const startable = q.trim()
@@ -71,12 +80,7 @@ export default function AdminChat() {
         </div>
         <div className="s-chat-scroll">
           {thread.length === 0 && <div className="s-empty">No messages yet.</div>}
-          {thread.map(m => (
-            <div key={m.id} className={`s-bubble ${m.sender === 'admin' ? 'me' : 'them'}`}>
-              {m.body}
-              <span className="s-bubble-time">{timeOf(m.createdAt)}</span>
-            </div>
-          ))}
+          <ChatRows messages={thread} orders={orders} side="admin" onDone={load} payDetails={payDetails} />
           <div ref={bottomRef} />
         </div>
         {error && <div className="s-alert s-alert-error" style={{ marginBottom: 8 }}>{error}</div>}
@@ -123,6 +127,7 @@ export default function AdminChat() {
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>
               <span className="s-muted" style={{ fontSize: 11 }}>{timeOf(t.last.createdAt)}</span>
+              {waiting(t.memberId) > 0 && <span className="s-pill s-pill-amber">{waiting(t.memberId)} order{waiting(t.memberId) > 1 ? 's' : ''}</span>}
               {t.unread > 0 && <span style={{ minWidth: 20, height: 20, padding: '0 6px', borderRadius: 10, background: 'var(--s-green-700)', color: '#fff', fontSize: 11, lineHeight: '20px', textAlign: 'center' }}>{t.unread}</span>}
             </span>
           </button>

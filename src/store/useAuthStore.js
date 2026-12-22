@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
+import { loginWithGoogle } from '../site/memberApi'
 
 // Staff (ADMIN, CHAIRMAN, MANAGER, SECRETARY) each have a row in the Supabase table "profiles"
 // (see supabase/roles.sql). Roles live only in the database, never in this code.
@@ -24,20 +25,20 @@ export const useAuthStore = create(
       authReady: false,        // true once the saved Supabase session has been checked
       passwordRecovery: false, // true after opening a password-reset link
       user: null,
-      googleEmail: '', // verified email from a non-admin "Continue with Google" sign-in (not saved)
+      googleLogin: null, // { account } or { error } after a member's "Continue with Google" (not saved)
       pin: '1234', // kept for changePin in Settings; no longer opens the system
 
       // Reads the saved Supabase session and follows sign-in / sign-out.
       initAuth: async () => {
         const apply = async (session) => {
-          const email = session?.user?.email
           let role = null
           if (session) { try { role = await fetchStaffRole(session.user.id) } catch { role = null } }
           if (session && !role) {
-            // Not the admin: keep only the verified Google email so the website can open that member's portal
+            // Not staff: a member signing in with Google gets their account, then the Google session is closed
             const isGoogle = session.user?.app_metadata?.provider === 'google'
+            const googleLogin = isGoogle ? await loginWithGoogle().then(account => ({ account }), e => ({ error: e.message })) : null
             await supabase.auth.signOut()
-            set({ isAuthenticated: false, user: null, authReady: true, ...(isGoogle && email ? { googleEmail: email.toLowerCase() } : {}) })
+            set({ isAuthenticated: false, user: null, authReady: true, ...(googleLogin ? { googleLogin } : {}) })
             return
           }
           set({
@@ -86,7 +87,7 @@ export const useAuthStore = create(
         if (error) throw new Error(error.message)
       },
 
-      clearGoogleEmail: () => set({ googleEmail: '' }),
+      clearGoogleLogin: () => set({ googleLogin: null }),
 
       sendPasswordReset: async (email) => {
         const { error } = await supabase.auth.resetPasswordForEmail(String(email || '').trim(), { redirectTo: `${window.location.origin}/login` })

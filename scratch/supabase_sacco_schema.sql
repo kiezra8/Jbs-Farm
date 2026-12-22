@@ -143,24 +143,7 @@ ALTER TABLE "saccoShares"        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "saccoSavings"       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE "saccoTransactions"  ENABLE ROW LEVEL SECURITY;
 
--- Idempotent Policies (Drops if already exists, then creates cleanly)
-DROP POLICY IF EXISTS "allow_all_saccoMembers" ON "saccoMembers";
-CREATE POLICY "allow_all_saccoMembers" ON "saccoMembers" FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "allow_all_saccoYearlySavings" ON "saccoYearlySavings";
-CREATE POLICY "allow_all_saccoYearlySavings" ON "saccoYearlySavings" FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "allow_all_saccoInvestors" ON "saccoInvestors";
-CREATE POLICY "allow_all_saccoInvestors" ON "saccoInvestors" FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "allow_all_saccoShares" ON "saccoShares";
-CREATE POLICY "allow_all_saccoShares" ON "saccoShares" FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "allow_all_saccoSavings" ON "saccoSavings";
-CREATE POLICY "allow_all_saccoSavings" ON "saccoSavings" FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "allow_all_saccoTransactions" ON "saccoTransactions";
-CREATE POLICY "allow_all_saccoTransactions" ON "saccoTransactions" FOR ALL USING (true) WITH CHECK (true);
+-- Staff-only rules are created by supabase/lock_tables.sql: run it after this file.
 
 -- ─── Realtime Replication (Safe & Idempotent) ───────────────
 -- Checks if table is already registered in publication before adding to avoid ERROR 42710

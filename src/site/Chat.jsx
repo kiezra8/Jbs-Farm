@@ -3,11 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { Send, MessageCircle, LogIn, Loader2, ShoppingBasket, X } from 'lucide-react'
 import { productBySlug } from './siteContent'
 import { useMemberSession } from './useMemberSession'
-import { listMessages, sendMessage, markChatRead, subscribeChat } from './memberApi'
+import { getMyChat, sendMyMessage, markMyChatRead } from './memberApi'
 import { useAuthStore } from '../store/useAuthStore'
 import AdminChat from './AdminChat'
-
-const timeOf = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+import ChatRows from './ChatRows'
+import { OrderSheet, ORDER_BUTTONS } from './MoneyOrders'
 
 export default function Chat() {
   const isAdmin = useAuthStore(s => s.isAuthenticated)
@@ -15,7 +15,7 @@ export default function Chat() {
 }
 
 // Shown in the chat when someone taps a farm product: send an order in one tap.
-function OrderCard({ product, onSend, onClose, sending }) {
+function ProductOrder({ product, onSend, onClose, sending }) {
   const [qty, setQty] = useState('')
   const [note, setNote] = useState('')
   const submit = (e) => {
@@ -23,7 +23,7 @@ function OrderCard({ product, onSend, onClose, sending }) {
     onSend(`ORDER: ${product.name}\nQuantity: ${qty.trim()}${note.trim() ? `\nNote: ${note.trim()}` : ''}`)
   }
   return (
-    <form onSubmit={submit} className="s-card" style={{ padding: 12, margin: '10px 0 4px', display: 'grid', gap: 10 }}>
+    <form onSubmit={submit} className="s-card s-product-order" style={{ padding: 12, margin: '10px 0 4px', display: 'grid', gap: 10 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <img src={product.image} alt="" style={{ width: 56, height: 56, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }} />
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -46,8 +46,10 @@ function MemberChat() {
   const [params, setParams] = useSearchParams()
   const orderProduct = productBySlug(params.get('order') || '')
   const closeOrder = () => setParams({}, { replace: true })
+  const action = params.get('do') || ''
   const [messages, setMessages] = useState([])
-  const [text, setText] = useState('')
+  const [orders, setOrders] = useState([])
+  const [text, setText] = useState(action === 'details' ? 'Please change my details: ' : '')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
@@ -55,26 +57,26 @@ function MemberChat() {
 
   const load = async () => {
     try {
-      const rows = await listMessages(member.memberId)
+      const { rows, orders: mine } = await getMyChat()
       setMessages(rows)
+      setOrders(mine)
       setError('')
-      if (rows.some(m => m.sender === 'admin' && !m.readByMember)) markChatRead(member.memberId, 'member')
+      if (rows.some(m => m.sender === 'admin' && !m.readByMember)) markMyChatRead().catch(() => {})
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
 
   useEffect(() => {
     if (!member) return
     load()
-    const unsub = subscribeChat(member.memberId, load)
-    const t = setInterval(load, 10000) // backup in case realtime is unavailable
-    return () => { unsub(); clearInterval(t) }
+    const t = setInterval(() => { if (!document.hidden) load() }, 5000)
+    return () => clearInterval(t)
   }, [member?.memberId])
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end' }) }, [messages.length])
 
   if (!member) {
     return (
-      <div className="s-wrap" style={{ paddingTop: 40 }}>
+      <div className="s-wrap s-member" style={{ paddingTop: 40 }}>
         <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 440, margin: '0 auto' }}>
           <div style={{ width: 56, height: 56, borderRadius: 16, background: 'var(--s-green-100)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto' }}>
             <MessageCircle size={26} className="s-green" />
@@ -90,7 +92,7 @@ function MemberChat() {
   const sendOrder = async (body) => {
     setSending(true)
     try {
-      await sendMessage(member.memberId, 'member', body)
+      await sendMyMessage(body)
       closeOrder()
       await load()
     } catch (err) { setError(err.message) } finally { setSending(false) }
@@ -101,31 +103,30 @@ function MemberChat() {
     if (!text.trim() || sending) return
     setSending(true)
     try {
-      await sendMessage(member.memberId, 'member', text)
+      await sendMyMessage(text)
       setText('')
       await load()
     } catch (err) { setError(err.message) } finally { setSending(false) }
   }
 
   return (
-    <div className="s-wrap s-chat">
+    <div className="s-wrap s-chat s-member">
       <div style={{ paddingTop: 14 }}>
         <div className="s-h2" style={{ fontSize: 20 }}>Chat with the admin</div>
-        <div className="s-muted" style={{ fontSize: 13 }}>Questions about savings, shares, orders or anything else.</div>
+        <div className="s-muted" style={{ fontSize: 13 }}>Deposit, withdraw, buy shares or ask anything.</div>
+        <div className="s-quick" role="group" aria-label="Place an order">
+          {ORDER_BUTTONS.map(({ key, label, Icon }) => <button key={key} onClick={() => setParams({ do: key }, { replace: true })}><Icon size={16} /> {label}</button>)}
+        </div>
       </div>
       <div className="s-chat-scroll">
         {loading && <div className="s-empty"><Loader2 size={20} className="s-spin" /></div>}
         {!loading && messages.length === 0 && <div className="s-empty">No messages yet. Send the admin your first message.</div>}
-        {messages.map(m => (
-          <div key={m.id} className={`s-bubble ${m.sender === 'member' ? 'me' : 'them'}`}>
-            {m.body}
-            <span className="s-bubble-time">{m.sender === 'admin' ? 'Admin · ' : ''}{timeOf(m.createdAt)}</span>
-          </div>
-        ))}
+        <ChatRows messages={messages} orders={orders} side="member" onDone={load} />
         <div ref={bottomRef} />
       </div>
       {error && <div className="s-alert s-alert-error" style={{ marginBottom: 8 }}>{error}</div>}
-      {orderProduct && <OrderCard product={orderProduct} onSend={sendOrder} onClose={closeOrder} sending={sending} />}
+      {ORDER_BUTTONS.some(b => b.key === action) && <OrderSheet key={action} action={action} investmentId={params.get('phase')} onClose={closeOrder} onPlaced={async () => { closeOrder(); await load() }} />}
+      {orderProduct && <ProductOrder product={orderProduct} onSend={sendOrder} onClose={closeOrder} sending={sending} />}
       <form className="s-chat-input" onSubmit={send}>
         <input className="s-input" value={text} onChange={e => setText(e.target.value)} placeholder="Type a message…" maxLength={2000} />
         <button className="s-btn s-btn-primary" disabled={!text.trim() || sending} aria-label="Send"><Send size={18} /></button>

@@ -30,6 +30,7 @@ import seedData from '../db/sacco_seed.json'
 import { create } from 'zustand'
 import { db } from '../db/schema'
 import { format } from 'date-fns'
+import { buildBankLedger, isNonCash } from '../utils/bankLedger'
 
 // Push Sacco records to Supabase for instant cross-device sync and cloud persistence
 async function pushRecordToSupabase(table, record) {
@@ -225,7 +226,13 @@ export const useSaccoStore = create((set, get) => ({
       } catch (_) {}
     }
 
-    // Enforce "minimum one share" rule. Auto-heal any records with < 1 shares.
+    // Keep the order of the member sheets
+    const byAdded = (a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || ''))
+    members.sort(byAdded)
+    investors.sort(byAdded)
+
+    // Fill gaps for display only. Writing them here while a sync was still running
+    // is what used to leave thousands of empty savings rows in the cloud.
     const now = new Date().toISOString()
     
     // Check if saving members have a shares and savings record. Pure investors NEVER get shares/savings!
@@ -238,7 +245,6 @@ export const useSaccoStore = create((set, get) => ({
       if (!share) {
         const id = crypto.randomUUID()
         const newShare = { id, memberId: member.id, shareCount: Number(member.noOfShares) || 0, createdAt: now }
-        await db.saccoShares.add(newShare)
         shares.push(newShare)
       }
 
@@ -246,7 +252,6 @@ export const useSaccoStore = create((set, get) => ({
       if (!saving) {
         const id = crypto.randomUUID()
         const newSaving = { id, memberId: member.id, savingAmount: 0, updatedAt: now }
-        await db.saccoSavings.add(newSaving)
         savings.push(newSaving)
       }
     }
@@ -257,7 +262,6 @@ export const useSaccoStore = create((set, get) => ({
       const cleaned = cleanName(m.name)
       if (m.name !== cleaned) {
         m.name = cleaned
-        await db.saccoMembers.update(m.id, { name: cleaned })
       }
     }
 
@@ -583,8 +587,8 @@ export const useSaccoStore = create((set, get) => ({
     try {
       if (!id) return { success: false, error: 'Invalid investor ID' }
       const currentInv = await db.saccoInvestors.get(id).catch(() => null)
-      const validInvestorType = data.investorType === 'New Farmer' ? 'New Farmer' : 'Money Maker'
-      const validPhase = ['Phase 1', 'Phase 2', 'Phase 3'].includes(data.investmentPhase) ? data.investmentPhase : 'Phase 1'
+      const validInvestorType = ['New Farmer', 'Money & Farmer', 'Goat Project'].includes(data.investorType) ? data.investorType : 'Money Maker'
+      const validPhase = ['Phase 1', 'Phase 2', 'Phase 3', 'Phase 4'].includes(data.investmentPhase) ? data.investmentPhase : 'Phase 1'
 
       if (!currentInv) {
         // If it doesn't exist, create it
@@ -883,8 +887,9 @@ export const useSaccoStore = create((set, get) => ({
     const existing = await db.saccoTransactions.get(id)
     if (!existing) return
     const newStatus = !existing.isBanked
-    await db.saccoTransactions.update(id, { isBanked: newStatus })
-    const updated = { ...existing, isBanked: newStatus }
+    const bankedOn = newStatus ? format(new Date(), 'yyyy-MM-dd') : null
+    await db.saccoTransactions.update(id, { isBanked: newStatus, bankedOn })
+    const updated = { ...existing, isBanked: newStatus, bankedOn }
     pushRecordToSupabase('saccoTransactions', updated)
     await get().loadSaccoData()
     return updated
@@ -892,10 +897,11 @@ export const useSaccoStore = create((set, get) => ({
 
   bankAirtelTransactions: async () => {
     const allTxs = await db.saccoTransactions.toArray()
-    const pendingAirtel = allTxs.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && !t.isBanked)
+    const pendingAirtel = allTxs.filter(t => (t.paymentMethod === 'Airtel MM' || t.paymentMethod === 'Airtel') && t.type === 'Income' && !t.isBanked)
+    const bankedOn = format(new Date(), 'yyyy-MM-dd')
     for (const tx of pendingAirtel) {
-      await db.saccoTransactions.update(tx.id, { isBanked: true })
-      pushRecordToSupabase('saccoTransactions', { ...tx, isBanked: true })
+      await db.saccoTransactions.update(tx.id, { isBanked: true, bankedOn })
+      pushRecordToSupabase('saccoTransactions', { ...tx, isBanked: true, bankedOn })
     }
     await get().loadSaccoData()
     return pendingAirtel.length
@@ -1176,38 +1182,20 @@ export const useSaccoStore = create((set, get) => ({
   getFinancials: () => {
     const { transactions, shares, savings, investors } = get()
     
-    let moneyInBank = 0
+    // Same figure as the closing balance of the bank ledger
+    const moneyInBank = buildBankLedger(transactions).at(-1)?.balance || 0
     let pettyCash = 0
     let totalUsed = 0
 
     // Get marketing strategy member IDs
     const marketingIds = investors.filter(i => i.marketingStrategy).map(i => i.memberId)
 
-    // Calculations based on transactions
     transactions.forEach(tx => {
+      if (isNonCash(tx)) return
       const amt = Number(tx.amount) || 0
-      if (tx.type === 'Income') {
-        if (tx.source === 'Bank') {
-          moneyInBank += amt
-        } else if (tx.source === 'Petty Cash') {
-          pettyCash += amt
-        }
-      } else if (tx.type === 'Expense') {
-        totalUsed += amt
-        if (tx.source === 'Bank') {
-          moneyInBank -= amt
-        } else if (tx.source === 'Petty Cash') {
-          pettyCash -= amt
-        }
-      } else if (tx.type === 'Transfer') {
-        if (tx.source === 'Bank') {
-          moneyInBank -= amt
-          pettyCash += amt
-        } else {
-          pettyCash -= amt
-          moneyInBank += amt
-        }
-      }
+      if (tx.type === 'Expense') totalUsed += amt
+      if (tx.type === 'Transfer') pettyCash += tx.source === 'Bank' ? amt : -amt
+      else if (tx.source === 'Petty Cash') pettyCash += tx.type === 'Expense' ? -amt : amt
     })
 
     // Shares total value: exclude marketing strategy members
@@ -1219,10 +1207,11 @@ export const useSaccoStore = create((set, get) => ({
     const validSavings = savings.filter(s => !marketingIds.includes(s.memberId))
     const totalSavings = validSavings.reduce((sum, s) => sum + (s.savingAmount || 0), 0)
 
-    const netBalance = moneyInBank + pettyCash + totalSharesValue + totalSavings
+    // Shares and savings are already inside the money received, so they are not added again
+    const netBalance = moneyInBank + pettyCash
 
     return {
-      moneyInBank: moneyInBank + totalSharesValue + totalSavings, 
+      moneyInBank,
       pettyCash,
       totalUsed,
       totalShares,
@@ -1535,7 +1524,8 @@ export const useSaccoStore = create((set, get) => ({
     return updated
   },
 
-  addYear2Member: async (data) => {
+  // Financial Year 3 uses the same record shape as Year 2
+  addYear2Member: async (data, sheetSource = 'Financial Year 2', year = '2026-2027') => {
     const now = new Date().toISOString()
     const id = crypto.randomUUID()
     const jan = Number(data.jan) || 0
@@ -1578,7 +1568,7 @@ export const useSaccoStore = create((set, get) => ({
       requested,
       difference,
       noOfShares,
-      sheetSource: 'Financial Year 2',
+      sheetSource,
       createdAt: now
     }
 
@@ -1596,7 +1586,7 @@ export const useSaccoStore = create((set, get) => ({
     const yearlyRec = {
       id: crypto.randomUUID(),
       memberId: id,
-      year: '2026-2027',
+      year,
       jan, feb, mar, apr, may, jun, jul, aug, sep, oct, nov, dec,
       total,
       createdAt: now
@@ -1647,7 +1637,7 @@ export const useSaccoStore = create((set, get) => ({
       requested,
       difference,
       noOfShares,
-      sheetSource: 'Financial Year 2'
+      sheetSource: existing.sheetSource === 'Financial Year 3' ? 'Financial Year 3' : 'Financial Year 2'
     }
 
     await db.saccoMembers.update(id, updated)
@@ -1759,7 +1749,7 @@ export const useSaccoStore = create((set, get) => ({
   updateInvestorRecord: async (id, data) => {
     const existing = await db.saccoInvestors.get(id)
     if (!existing) return
-    const name = data.name ? cleanName(data.name) : existing.name
+    const name = data.name && data.name !== existing.name ? cleanName(data.name) : existing.name
     const programAmt = data.programAmount !== undefined ? Number(data.programAmount) : (data.program !== undefined ? Number(data.program) : existing.programAmount)
     const paidAmt = data.investmentAmount !== undefined ? Number(data.investmentAmount) : (data.paid !== undefined ? Number(data.paid) : existing.investmentAmount)
     const balanceAmt = data.balance !== undefined ? Number(data.balance) : Math.max(0, programAmt - paidAmt)
@@ -1769,7 +1759,9 @@ export const useSaccoStore = create((set, get) => ({
     let category = data.category || data.investorType || existing.category || existing.investorType || 'Money Maker'
     const isMoneyMaker = category.toLowerCase().includes('money')
     const isNewFarmer = category.toLowerCase().includes('farmer')
-    if (isMoneyMaker && isNewFarmer) {
+    if (existing.category === 'Goat Project') {
+      category = 'Goat Project'
+    } else if (isMoneyMaker && isNewFarmer) {
       category = 'Money & Farmer'
     } else if (isNewFarmer) {
       category = 'New Farmer'
@@ -1804,8 +1796,8 @@ export const useSaccoStore = create((set, get) => ({
         let cats = normalizeCategoryArray(member.category).filter(c => c !== 'Money Maker' && c !== 'New Farmer' && c !== 'Money & Farmer')
         cats.push(investorType)
         if (!cats.includes('Investor')) cats.push('Investor')
-        await db.saccoMembers.update(member.id, { name, category: cats })
-        pushRecordToSupabase('saccoMembers', { ...member, name, category: cats })
+        await db.saccoMembers.update(member.id, { category: cats })
+        pushRecordToSupabase('saccoMembers', { ...member, category: cats })
       }
     }
 
@@ -1817,6 +1809,7 @@ export const useSaccoStore = create((set, get) => ({
     const existing = await db.saccoInvestors.get(id)
     if (!existing) return
     const current = existing.category || existing.investorType || 'Money Maker'
+    if (current === 'Goat Project') return
     let newType = 'Money Maker'
     if (current === 'Money Maker') newType = 'New Farmer'
     else if (current === 'New Farmer') newType = 'Money & Farmer'

@@ -4,7 +4,7 @@ import { Home, ShoppingBasket, MessageCircle, LogIn, UserRound, Menu, X } from '
 import { useMemberSession } from './useMemberSession'
 import { useAuthStore } from '../store/useAuthStore'
 import { supabase } from '../services/supabaseClient'
-import { findAccountByCode, countUnreadForMember, subscribeChat } from './memberApi'
+import { checkSession, countMyUnread, subscribeChat } from './memberApi'
 import { SACCO_NAME, PRODUCTS } from './siteContent'
 import './site.css'
 
@@ -25,11 +25,8 @@ export default function SiteLayout() {
   // Re-check the member's access every visit: a deactivated or deleted account is signed out.
   useEffect(() => {
     if (!member?.accessCode) return
-    findAccountByCode(member.accessCode)
-      .then(acc => {
-        if (!acc || acc.memberId !== member.memberId) logout('Your access code is no longer valid. Please contact the admin.')
-        else if (acc.status !== 'active') logout(`Your account has been deactivated${acc.statusReason ? `: ${acc.statusReason}` : '.'}`)
-      })
+    checkSession(member)
+      .then(problem => { if (problem) logout(problem) })
       .catch(() => {})
   }, [member?.accessCode])
 
@@ -41,16 +38,15 @@ export default function SiteLayout() {
         .eq('sender', 'member').eq('readByAdmin', false)
         .then(({ count }) => setUnread(count || 0), () => {})
       refresh()
-      const unsub = subscribeChat(null, refresh)
+      const unsub = subscribeChat(refresh)
       const t = setInterval(refresh, 30000)
       return () => { unsub(); clearInterval(t) }
     }
     if (!member?.memberId) { setUnread(0); return }
-    const refresh = () => countUnreadForMember(member.memberId).then(setUnread).catch(() => {})
+    const refresh = () => countMyUnread().then(setUnread).catch(() => {})
     refresh()
-    const unsub = subscribeChat(member.memberId, refresh)
-    const t = setInterval(refresh, 30000)
-    return () => { unsub(); clearInterval(t) }
+    const t = setInterval(() => { if (!document.hidden) refresh() }, 30000)
+    return () => clearInterval(t)
   }, [member?.memberId, isAdmin])
 
   const pages = [

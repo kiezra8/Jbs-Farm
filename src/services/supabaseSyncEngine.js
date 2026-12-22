@@ -78,6 +78,12 @@ export function sanitizeForSupabase(table, record) {
   if (table === 'saccoTransactions' && record.memberId && (!clean.description || !clean.description.includes('[mid:'))) {
     clean.description = (`[mid:${record.memberId}] ` + (clean.description || '')).trim()
   }
+  // The day mobile money or cash reached the bank travels in the description, like the member id
+  if (table === 'saccoTransactions' && record.bankedOn && !(clean.description || '').includes('[bk:')) {
+    const d = clean.description || ''
+    const mid = d.match(/^\[mid:[^\]]+\]\s*/)?.[0] || ''
+    clean.description = `${mid}[bk:${record.bankedOn}] ${d.slice(mid.length)}`.trim()
+  }
   return clean
 }
 
@@ -94,12 +100,26 @@ export function restoreFromSupabase(table, record) {
       clean.description = match[2]
     }
   }
+  if (table === 'saccoTransactions') {
+    const bk = (clean.description || '').match(/^\[bk:([^\]]+)\]\s*(.*)$/)
+    clean.bankedOn = bk ? bk[1] : null
+    if (bk) clean.description = bk[2]
+  }
   return clean
 }
+
+// Pioneer rows only tell a member their pioneer target. The money itself is already counted in
+// their shares, so the admin screens must not load them as a second investment.
+const isPortalOnly = (table, record) => table === 'saccoInvestors' && record?.investmentPhase === 'Pioneer'
 
 let realtimeChannels = []
 let skipHooks = {}
 let isSyncingAll = false
+
+// The SACCO records were replaced on 21 Dec 2026. Each device drops its old local copy once,
+// so records from before the change can never be shown or sent back to the cloud.
+const SACCO_DATA_VERSION = '2026-12-21'
+const VERSION_KEY = 'saccoDataVersion'
 
 function cleanCategory(cat) {
   if (!cat) return ['Saving Member']
@@ -139,6 +159,8 @@ export async function fetchAllSaccoFromSupabase() {
 
   // Prevent local auto-creation or writes from triggering writes back to Supabase
   SACCO_TABLES.forEach(t => { skipHooks[t] = true })
+  const replaceLocal = localStorage.getItem(VERSION_KEY) !== SACCO_DATA_VERSION
+  let allLoaded = true
 
   try {
     for (const dexieTable of SACCO_TABLES) {
@@ -146,16 +168,19 @@ export async function fetchAllSaccoFromSupabase() {
       try {
         let allData = []
         let from = 0
+        let failed = false
         const PAGE_SIZE = 1000
 
         while (true) {
           const { data, error } = await supabase
             .from(sbTable)
             .select('*')
+            .order('id')
             .range(from, from + PAGE_SIZE - 1)
 
           if (error) {
             console.warn(`⚠️ Could not fetch ${sbTable} (page starting ${from}):`, error.message)
+            failed = true
             break
           }
 
@@ -166,15 +191,21 @@ export async function fetchAllSaccoFromSupabase() {
           from += PAGE_SIZE
         }
 
+        if (failed) allLoaded = false
+        else if (replaceLocal && dexieTable !== 'finances') await db[dexieTable].clear()
+
         if (allData.length > 0) {
-          const cleanData = allData.map(record => restoreFromSupabase(dexieTable, record))
+          const cleanData = allData.filter(r => !isPortalOnly(dexieTable, r)).map(record => restoreFromSupabase(dexieTable, record))
+          if (dexieTable === 'saccoInvestors') await db.saccoInvestors.filter(r => isPortalOnly(dexieTable, r)).delete()
           await db[dexieTable].bulkPut(cleanData)
           console.log(`✅ Loaded ${cleanData.length} records into local [${dexieTable}]`)
         }
       } catch (e) {
+        allLoaded = false
         console.error(`Error loading ${dexieTable}:`, e)
       }
     }
+    if (replaceLocal && allLoaded) localStorage.setItem(VERSION_KEY, SACCO_DATA_VERSION)
 
     // Refresh UI state across stores
     try {
@@ -305,6 +336,7 @@ export function initSupabaseSaccoSync() {
         'postgres_changes',
         { event: '*', schema: 'public', table: sbTable },
         async (payload) => {
+          if (isPortalOnly(dexieTable, payload.new)) return
           skipHooks[dexieTable] = true
           try {
             if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {

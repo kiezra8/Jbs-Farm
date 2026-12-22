@@ -4,3 +4,6 @@ node_modules
 .env.*.local
 dist
 backups
+
+# Member data workbooks (personal data)
+*.xlsx

@@ -176,7 +176,9 @@ BEGIN
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', tbl);
     EXECUTE format('DROP POLICY IF EXISTS %I ON %I', 'allow_all_' || tbl, tbl);
-    EXECUTE format('CREATE POLICY %I ON %I FOR ALL USING (true) WITH CHECK (true)', 'allow_all_' || tbl, tbl);
+    EXECUTE format('DROP POLICY IF EXISTS staff_only ON %I', tbl);
+    EXECUTE format('CREATE POLICY staff_only ON %I FOR ALL TO authenticated USING ((SELECT public.is_admin())) WITH CHECK ((SELECT public.is_admin()))', tbl);
+    EXECUTE format('REVOKE ALL ON %I FROM anon', tbl);
 
     IF NOT EXISTS (
       SELECT 1 FROM pg_publication_tables

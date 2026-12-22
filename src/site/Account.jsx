@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn, LayoutDashboard, MessageCircle, LogOut, UserCheck } from 'lucide-react'
 import { useAuthStore } from '../store/useAuthStore'
 import { useMemberSession } from './useMemberSession'
-import { submitApplication, loginWithCode, loginWithGoogleEmail, checkApplicationStatus } from './memberApi'
+import { signUp, loginWithCode, checkApplicationStatus } from './memberApi'
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
 import { supabase } from '../services/supabaseClient'
@@ -48,6 +48,9 @@ const EMPTY = {
 
 function SignUp({ onBack, onDone }) {
   const [f, setF] = useState(EMPTY)
+  const [existing, setExisting] = useState(null) // already in the SACCO? true / false
+  const [receiptNo, setReceiptNo] = useState('')
+  const [receiptAmount, setReceiptAmount] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setF(s => ({ ...s, [k]: e.target ? e.target.value : e }))
@@ -55,20 +58,38 @@ function SignUp({ onBack, onDone }) {
   const submit = async (e) => {
     e.preventDefault()
     setError('')
+    if (existing === null) return setError('Tell us whether you are already a member of the SACCO.')
     if (!f.photo) return setError('Please add your photo.')
     if (!f.nokPhoto) return setError("Please add your next of kin's photo.")
     if (f.phone.replace(/\D/g, '').length < 9) return setError('Enter a valid phone number.')
     setBusy(true)
-    try { await submitApplication(f); onDone() } catch (x) { setError(x.message) } finally { setBusy(false) }
+    try { onDone(await signUp(f, existing ? { receiptNo, receiptAmount } : {})) } catch (x) { setError(x.message) } finally { setBusy(false) }
   }
 
   return (
     <form onSubmit={submit}>
       <BackButton onClick={onBack} />
       <div className="s-h2">Become a member</div>
-      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Fill in your details. The admin will review your application and give you a member code.</p>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Existing members get their member number as soon as their details are confirmed. New members wait for the admin's approval.</p>
 
       <div className="s-card" style={{ padding: 16, marginTop: 16 }}>
+        <div className="s-ink" style={{ fontWeight: 700, marginBottom: 10 }}>Are you already a member of the SACCO?</div>
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" aria-pressed={existing === true} className={`s-btn ${existing === true ? 's-btn-primary' : 's-btn-ghost'}`} onClick={() => setExisting(true)}>Yes, I am</button>
+          <button type="button" aria-pressed={existing === false} className={`s-btn ${existing === false ? 's-btn-primary' : 's-btn-ghost'}`} onClick={() => setExisting(false)}>No, I am new</button>
+        </div>
+        {existing && (
+          <>
+            <p className="s-muted" style={{ fontSize: 13.5, margin: '12px 0' }}>Use the names and phone number the SACCO has for you. Add one of your payment receipts so we can confirm it is you.</p>
+            <div className="grid gap-3 grid-cols-2">
+              <Field label="Receipt number"><input inputMode="numeric" aria-label="Receipt number" className="s-input" value={receiptNo} onChange={e => setReceiptNo(e.target.value)} /></Field>
+              <Field label="Amount on it (UGX)"><input inputMode="numeric" aria-label="Amount on the receipt" className="s-input" value={receiptAmount} onChange={e => setReceiptAmount(e.target.value)} /></Field>
+            </div>
+          </>
+        )}
+      </div>
+
+      <div className="s-card" style={{ padding: 16, marginTop: 14 }}>
         <div className="s-kicker" style={{ marginBottom: 12 }}>Your details</div>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="md:col-span-2"><PhotoPicker label="Your photo" value={f.photo} onChange={set('photo')} required /></div>
@@ -100,9 +121,27 @@ function SignUp({ onBack, onDone }) {
 
       {error && <div className="s-alert s-alert-error" style={{ marginTop: 14 }}>{error}</div>}
       <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 16, padding: 14 }} disabled={busy}>
-        {busy ? <Loader2 size={18} className="s-spin" /> : <UserPlus size={18} />} Submit application
+        {busy ? <Loader2 size={18} className="s-spin" /> : <UserPlus size={18} />} {existing ? 'Get my member number' : 'Submit application'}
       </button>
     </form>
+  )
+}
+
+function NumberIssued({ account }) {
+  const { login } = useMemberSession()
+  const [copied, setCopied] = useState(false)
+  const copy = () => navigator.clipboard?.writeText(account.accessCode).then(() => setCopied(true), () => {})
+  return (
+    <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 460, margin: '0 auto' }}>
+      <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
+      <div className="s-h2" style={{ marginTop: 10 }}>Welcome, {account.memberName}</div>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>This is your member number. You log in with it, so write it down and do not share it.</p>
+      <div className="s-ink" style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 28, letterSpacing: '.08em', margin: '16px 0' }}>{account.accessCode}</div>
+      <div className="grid gap-3">
+        <button type="button" className="s-btn s-btn-ghost" onClick={copy}>{copied ? 'Copied' : 'Copy my number'}</button>
+        <button type="button" className="s-btn s-btn-primary" onClick={() => login(account)}><LogIn size={18} /> Open my account</button>
+      </div>
+    </div>
   )
 }
 
@@ -174,7 +213,7 @@ function StatusCheck({ onBack }) {
 
 function SignInPage({ onSignUp, onStatus, notice }) {
   const [params, setParams] = useSearchParams()
-  const { signIn, signInWithGoogle, isAuthenticated, googleEmail, clearGoogleEmail } = useAuthStore()
+  const { signIn, signInWithGoogle, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
   const { login, clearNotice } = useMemberSession()
   const [googleBusy, setGoogleBusy] = useState(params.get('google') === '1')
   const [googleError, setGoogleError] = useState('')
@@ -183,18 +222,17 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   useEffect(() => {
     if (params.get('google') !== '1') return
     if (isAuthenticated) { setParams({}, { replace: true }); return } // the admin's Account view takes over
-    if (googleEmail) {
-      const email = googleEmail
-      clearGoogleEmail()
-      loginWithGoogleEmail(email)
-        .then(account => { setParams({}, { replace: true }); login(account) })
-        .catch(x => { setGoogleError(x.message); setGoogleBusy(false); setParams({}, { replace: true }) })
+    if (googleLogin) {
+      clearGoogleLogin()
+      setParams({}, { replace: true })
+      if (googleLogin.account) login(googleLogin.account)
+      else { setGoogleError(googleLogin.error); setGoogleBusy(false) }
       return
     }
     // Nothing came back (cancelled or failed): stop waiting after a moment
     const t = setTimeout(() => { setGoogleBusy(false); setParams({}, { replace: true }) }, 8000)
     return () => clearTimeout(t)
-  }, [params, isAuthenticated, googleEmail])
+  }, [params, isAuthenticated, googleLogin])
 
   const continueWithGoogle = async () => {
     setGoogleBusy(true); setGoogleError('')
@@ -321,7 +359,7 @@ function AdminAccount() {
 export default function Account() {
   const { member, notice } = useMemberSession()
   const [params, setParams] = useSearchParams()
-  const [submitted, setSubmitted] = useState(false)
+  const [submitted, setSubmitted] = useState(null) // { account } after signing up; no account = waiting for the admin
   const view = params.get('view') || 'choose'
   const go = (v) => setParams(v === 'choose' ? {} : { view: v })
 
@@ -331,17 +369,19 @@ export default function Account() {
 
   return (
     <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}>
-      {submitted ? (
+      {submitted?.account ? (
+        <NumberIssued account={submitted.account} />
+      ) : submitted ? (
         <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 460, margin: '0 auto' }}>
           <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
           <div className="s-h2" style={{ marginTop: 10 }}>Application received</div>
           <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>
-            Thank you. The admin will review your details. Once approved you will receive your member code to log in.
+            Thank you. The admin will review your details and give you your member number. If you already have one, log in with it under Member's code.
           </p>
-          <button className="s-btn s-btn-ghost" style={{ marginTop: 16 }} onClick={() => { setSubmitted(false); go('choose') }}>Done</button>
+          <button className="s-btn s-btn-ghost" style={{ marginTop: 16 }} onClick={() => { setSubmitted(null); go('choose') }}>Done</button>
         </div>
       ) : view === 'signup' ? (
-        <SignUp onBack={() => go('choose')} onDone={() => setSubmitted(true)} />
+        <SignUp onBack={() => go('choose')} onDone={(account) => { setSubmitted({ account }); window.scrollTo(0, 0) }} />
       ) : view === 'code' ? (
         <CodeLogin onBack={() => go('choose')} />
       ) : view === 'status' ? (

@@ -1,305 +1,246 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogOut, Download, Loader2, Target, Trash2, Plus, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight } from 'lucide-react'
+import { LogOut, Loader2, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight, LayoutDashboard, FileText, Target, ListChecks, UserRound, ArrowDownLeft, ArrowUpRight, MessageCircle, Repeat } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
-import { getPortalData, listGoals, addGoal, deleteGoal } from './memberApi'
+import { getPortalData } from './memberApi'
+import { sheetMonths } from './memberLedger'
+import { orderStatus, isOpenOrder } from './MoneyOrders'
+import MemberStatement from './MemberStatement'
+import SavingsPlans from './SavingsPlans'
 import { formatUGXShort as ugx } from './imageUtils'
-import { generateMemberStatementPDF } from '../utils/memberStatementPdf'
 
-const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
 const SHARE_PRICE = 100000
+const ORDER_NAME = { deposit: 'Deposit', withdrawal: 'Withdrawal', transfer: 'Savings to shares' }
+const dayOf = (iso) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+const isPhase = (i) => i.investmentPhase !== 'Pioneer'
 
-function MonthlyBars({ yearRow }) {
-  const values = MONTHS.map(m => Number(yearRow?.[m]) || 0)
-  const max = Math.max(...values, 1)
+function PhaseCard({ inv }) {
+  const paid = Number(inv.investmentAmount) || 0
+  const target = Number(inv.programAmount) || 0
+  const balance = Math.max(0, target - paid)
+  const pioneer = !isPhase(inv)
   return (
-    <div className="s-cols">
-      {MONTHS.map((m, i) => (
-        <div key={m} className="s-col" title={`${m.toUpperCase()}: ${ugx(values[i])}`}>
-          <div className={`s-col-bar ${values[i] ? '' : 'zero'}`} style={{ height: `${Math.max(2, (values[i] / max) * 100)}%` }} />
-          <span className="s-col-label">{m.slice(0, 1).toUpperCase()}</span>
-        </div>
-      ))}
+    <div className="s-card" style={{ padding: 16 }}>
+      <div className="flex items-center gap-2">
+        <Sprout size={18} className="s-green" />
+        <span className="s-ink" style={{ fontWeight: 700, flex: 1 }}>{pioneer ? 'Pioneer member' : `${inv.investmentPhase || 'Investment club'} · ${inv.investorType || 'Investor'}`}</span>
+        {target > 0 && <span className={`s-pill ${balance ? 's-pill-amber' : 's-pill-green'}`}>{balance ? 'In progress' : 'Fully paid'}</span>}
+      </div>
+      {inv.name?.includes(' & ') && <div className="s-muted" style={{ fontSize: 12.5, marginTop: 4 }}>Held together by {inv.name}</div>}
+      {target > 0 && <div className="s-bar-track" style={{ marginTop: 12 }}><div className="s-bar-fill" style={{ width: `${Math.min(100, (paid / target) * 100)}%` }} /></div>}
+      <div className="grid grid-cols-3 gap-2" style={{ marginTop: 10, fontSize: 13 }}>
+        <div><div className="s-stat-label">Paid</div><div className="s-green" style={{ fontWeight: 700 }}>{ugx(paid)}</div></div>
+        <div><div className="s-stat-label">Target</div><div className="s-ink" style={{ fontWeight: 700 }}>{target ? ugx(target) : '—'}</div></div>
+        <div><div className="s-stat-label">Balance</div><div className="s-ink" style={{ fontWeight: 700 }}>{target ? ugx(balance) : '—'}</div></div>
+      </div>
+      {pioneer && <div className="s-muted" style={{ fontSize: 12.5, marginTop: 8 }}>This money is already part of your shares.</div>}
+      {!pioneer && balance > 0 && <Link to={`/chat?do=deposit&phase=${inv.id}`} className="s-btn s-btn-ghost" style={{ marginTop: 12, width: '100%' }}><ArrowDownLeft size={16} /> Pay for this phase</Link>}
     </div>
   )
 }
 
-function Overview({ data, savingsBalance, shareCount }) {
-  const { member, investor, yearlySavings } = data
-  const thisYear = String(new Date().getFullYear())
-  const yearRow = yearlySavings.find(y => String(y.year) === thisYear) || yearlySavings[0]
-  const yearTotal = yearRow ? (Number(yearRow.total) || MONTHS.reduce((s, m) => s + (Number(yearRow[m]) || 0), 0)) : 0
-  const invPaid = Number(investor?.investmentAmount) || 0
-  const invTarget = Number(investor?.programAmount) || 0
+function OrderList({ orders }) {
+  return (
+    <div className="grid">
+      {orders.map(o => {
+        const [status, pill] = orderStatus(o)
+        return (
+          <Link key={o.id} to="/chat" className="s-line-row">
+            <span style={{ minWidth: 0, flex: 1 }}>
+              <span className="s-ink" style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>{ORDER_NAME[o.kind]} · {ugx(o.amount)}</span>
+              <span className="s-muted" style={{ fontSize: 12.5 }}>{o.label} · {dayOf(o.createdAt)}{o.status === 'rejected' && o.reason ? ` · ${o.reason}` : ''}</span>
+            </span>
+            <span className={`s-pill ${pill}`} style={{ flexShrink: 0 }}>{status}</span>
+          </Link>
+        )
+      })}
+    </div>
+  )
+}
 
+// The twelve months of a financial year; each one opens its statement
+function MonthGrid({ data, onMonth }) {
+  const { yearlySavings, records } = data
+  const labelOf = (y) => records.find(r => r.id === y.memberId)?.label || ''
+  const [yearId, setYearId] = useState('')
+  const row = yearlySavings.find(y => y.id === yearId) || yearlySavings[0]
+  if (!row) return <div className="s-empty">No monthly payments recorded yet.</div>
+  const months = sheetMonths(row, labelOf(row))
+  const max = Math.max(...months.map(m => m.amount), 1)
+  return (
+    <>
+      <div className="flex items-center justify-between gap-2" style={{ marginBottom: 12 }}>
+        <div className="s-ink" style={{ fontWeight: 700 }}>Paid each month</div>
+        {yearlySavings.length > 1 && (
+          <select className="s-input" aria-label="Account" style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }} value={row.id} onChange={e => setYearId(e.target.value)}>
+            {yearlySavings.map(y => <option key={y.id} value={y.id}>{labelOf(y) ? `${labelOf(y)} (${y.year})` : y.year}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="s-months">
+        {months.map(m => (
+          <button key={m.date} className={`s-month ${m.amount > 0 ? 'paid' : ''}`} onClick={() => onMonth(m.date)} aria-label={`${m.label}: ${ugx(m.amount)}. Open statement`}>
+            <span className="s-muted" style={{ fontSize: 11.5, fontWeight: 600 }}>{m.label}</span>
+            <span className="s-ink" style={{ fontWeight: 700, fontSize: 14 }}>{m.amount ? Math.round(m.amount).toLocaleString('en-US') : '—'}</span>
+            <span className="s-month-bar"><span style={{ width: `${Math.max(0, (m.amount / max) * 100)}%` }} /></span>
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+const Stat = ({ icon: Icon, label, value, sub, onClick }) => (
+  <button className="s-stat s-stat-btn" onClick={onClick}>
+    <span className="s-stat-label flex items-center gap-1"><Icon size={14} /> {label}</span>
+    <span className="s-stat-value">{value}</span>
+    <span className="s-muted" style={{ fontSize: 12.5 }}>{sub}</span>
+  </button>
+)
+
+function Dashboard({ data, go }) {
+  const { investments, savingsBalance, shareCount, canWithdraw, orders } = data
+  const phaseMoney = investments.filter(isPhase).reduce((s, i) => s + (Number(i.investmentAmount) || 0), 0)
+  const open = orders.filter(isOpenOrder)
   return (
     <div className="grid gap-3">
       <div className="grid grid-cols-2 gap-3">
-        <div className="s-stat"><div className="s-stat-label flex items-center gap-1"><Wallet size={14} /> Savings balance</div><div className="s-stat-value">{ugx(savingsBalance)}</div></div>
-        <div className="s-stat"><div className="s-stat-label flex items-center gap-1"><PieChart size={14} /> Shares</div><div className="s-stat-value">{shareCount}</div><div className="s-muted" style={{ fontSize: 12 }}>worth {ugx(shareCount * SHARE_PRICE)}</div></div>
-        <div className="s-stat"><div className="s-stat-label flex items-center gap-1"><TrendingUp size={14} /> Saved in {yearRow?.year || thisYear}</div><div className="s-stat-value">{ugx(yearTotal)}</div></div>
-        <div className="s-stat"><div className="s-stat-label">Total (savings + shares)</div><div className="s-stat-value">{ugx(savingsBalance + shareCount * SHARE_PRICE)}</div></div>
+        <Stat icon={Wallet} label="Savings balance" value={ugx(savingsBalance)} sub={`Can withdraw ${ugx(canWithdraw)}`} onClick={() => go('statement')} />
+        <Stat icon={PieChart} label="Shares" value={shareCount} sub={`Worth ${ugx(shareCount * SHARE_PRICE)}`} onClick={() => go('shares')} />
+        <Stat icon={Sprout} label="Phase money" value={ugx(phaseMoney)} sub={phaseMoney ? 'Paid so far' : 'None yet'} onClick={() => go('shares')} />
+        <Stat icon={TrendingUp} label="Total" value={ugx(savingsBalance + shareCount * SHARE_PRICE + phaseMoney)} sub="Savings, shares and phases" onClick={() => go('statement')} />
       </div>
 
-      {(Number(member?.mandatory) > 0 || Number(member?.withdrawable) > 0) && (
-        <div className="grid grid-cols-2 gap-3">
-          <div className="s-stat"><div className="s-stat-label">Mandatory savings</div><div className="s-stat-value" style={{ fontSize: 18 }}>{ugx(member.mandatory)}</div></div>
-          <div className="s-stat"><div className="s-stat-label">Withdrawable</div><div className="s-stat-value" style={{ fontSize: 18 }}>{ugx(member.withdrawable)}</div></div>
+      {open.length > 0 && (
+        <div className="s-card" style={{ padding: '14px 16px 4px' }}>
+          <div className="s-ink" style={{ fontWeight: 700 }}>Open orders</div>
+          <OrderList orders={open} />
         </div>
       )}
 
-      <div className="s-card" style={{ padding: 16 }}>
-        <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
-          <div className="s-ink" style={{ fontWeight: 700 }}>Monthly savings {yearRow ? `· ${yearRow.year}` : ''}</div>
-        </div>
-        {yearRow ? <MonthlyBars yearRow={yearRow} /> : <div className="s-empty">No monthly savings recorded yet.</div>}
-      </div>
+      <div className="s-card" style={{ padding: 16 }}><MonthGrid data={data} onMonth={d => go('statement', d)} /></div>
 
-      {investor && (
-        <div className="s-card" style={{ padding: 16 }}>
-          <div className="flex items-center gap-2"><Sprout size={18} className="s-green" /><span className="s-ink" style={{ fontWeight: 700 }}>Investment club · {investor.investorType || 'Investor'}</span></div>
-          <div className="s-muted" style={{ fontSize: 13, marginTop: 4 }}>{investor.investmentPhase || ''}</div>
-          {invTarget > 0 && (
-            <>
-              <div className="flex justify-between" style={{ fontSize: 13, marginTop: 10 }}>
-                <span className="s-ink">Paid {ugx(invPaid)}</span><span className="s-muted">of {ugx(invTarget)}</span>
-              </div>
-              <div className="s-bar-track" style={{ marginTop: 6 }}><div className="s-bar-fill" style={{ width: `${Math.min(100, (invPaid / invTarget) * 100)}%` }} /></div>
-            </>
-          )}
-        </div>
-      )}
+      {investments.map(inv => <PhaseCard key={inv.id} inv={inv} />)}
+
+      <Link to="/news" className="s-card s-row-link">
+        <span className="s-order-icon"><Megaphone size={17} /></span>
+        <span style={{ flex: 1 }}><span className="s-ink" style={{ display: 'block', fontWeight: 700 }}>SACCO news & updates</span><span className="s-muted" style={{ fontSize: 12.5 }}>Latest announcements, photos and videos</span></span>
+        <ChevronRight size={18} className="s-muted" />
+      </Link>
     </div>
   )
 }
 
-function Statement({ data, onDownload }) {
-  const { yearlySavings, transactions } = data
-  const [year, setYear] = useState(yearlySavings[0]?.year || '')
-  const row = yearlySavings.find(y => String(y.year) === String(year))
+function Shares({ data }) {
+  const { records, investments, shareCount, savingsBalance } = data
+  const right = { textAlign: 'right' }
   return (
     <div className="grid gap-3">
-      <button className="s-btn s-btn-primary" onClick={onDownload}><Download size={17} /> Download full statement (PDF)</button>
-
-      <div className="s-card" style={{ overflow: 'hidden' }}>
-        <div className="flex items-center justify-between" style={{ padding: '12px 14px' }}>
-          <span className="s-ink" style={{ fontWeight: 700 }}>Savings by month</span>
-          {yearlySavings.length > 0 && (
-            <select className="s-input" style={{ width: 'auto', padding: '6px 10px', fontSize: 13 }} value={year} onChange={e => setYear(e.target.value)}>
-              {yearlySavings.map(y => <option key={y.id} value={y.year}>{y.year}</option>)}
-            </select>
-          )}
+      <div className="s-card" style={{ padding: 18 }}>
+        <div className="s-stat-label">Your shares</div>
+        <div className="s-stat-value" style={{ fontSize: 34 }}>{shareCount}</div>
+        <div className="s-muted" style={{ fontSize: 13.5 }}>Worth {ugx(shareCount * SHARE_PRICE)} at {ugx(SHARE_PRICE)} each</div>
+        <div className="grid grid-cols-2 gap-2" style={{ marginTop: 14 }}>
+          <Link to="/chat?do=shares" className="s-btn s-btn-primary"><PieChart size={16} /> Buy shares</Link>
+          <Link to="/chat?do=transfer" className="s-btn s-btn-ghost"><Repeat size={16} /> Use savings</Link>
         </div>
-        {row ? (
-          <table className="s-table">
-            <thead><tr><th>Month</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
-            <tbody>
-              {MONTHS.map(m => (
-                <tr key={m}><td>{m.charAt(0).toUpperCase() + m.slice(1)}</td><td style={{ textAlign: 'right' }}>{ugx(row[m])}</td></tr>
-              ))}
-              <tr><td style={{ fontWeight: 700 }}>Total</td><td style={{ textAlign: 'right', fontWeight: 700 }}>{ugx(row.total || MONTHS.reduce((s, m) => s + (Number(row[m]) || 0), 0))}</td></tr>
-            </tbody>
-          </table>
-        ) : <div className="s-empty">No monthly savings recorded yet.</div>}
       </div>
-
-      <div className="s-card" style={{ overflow: 'hidden' }}>
-        <div className="s-ink" style={{ fontWeight: 700, padding: '12px 14px' }}>Transaction history</div>
-        {transactions.length === 0 ? <div className="s-empty">No transactions recorded yet.</div> : (
-          <div style={{ overflowX: 'auto' }}>
-            <table className="s-table">
-              <thead><tr><th>Date</th><th>Details</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
-              <tbody>
-                {transactions.map(t => (
-                  <tr key={t.id}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{t.date ? new Date(t.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}</td>
-                    <td>{t.category}{t.description ? <span className="s-muted" style={{ display: 'block', fontSize: 12 }}>{t.description}</span> : null}</td>
-                    <td style={{ textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 600 }} className={t.type === 'Expense' ? 's-red' : 's-green'}>
-                      {t.type === 'Expense' ? '−' : '+'}{ugx(t.amount)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+      <div className="s-card" style={{ overflowX: 'auto' }}>
+        <table className="s-table">
+          <thead><tr><th>Account</th><th style={right}>Shares</th><th style={right}>Savings</th></tr></thead>
+          <tbody>
+            {records.map(r => <tr key={r.id}><td>{r.label}</td><td style={right}>{r.shares}</td><td style={right}>{ugx(r.savings)}</td></tr>)}
+            {records.length > 1 && <tr><td><b>Total</b></td><td style={right}><b>{shareCount}</b></td><td style={right}><b>{ugx(savingsBalance)}</b></td></tr>}
+          </tbody>
+        </table>
       </div>
+      {investments.map(inv => <PhaseCard key={inv.id} inv={inv} />)}
     </div>
   )
 }
 
-function monthsBetween(from, to) {
-  return Math.max(0, (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth()))
-}
-
-function Planning({ memberId, savingsBalance, yearlySavings }) {
-  const [goals, setGoals] = useState([])
-  const [form, setForm] = useState({ title: '', targetAmount: '', targetDate: '' })
-  const [calc, setCalc] = useState({ monthly: '50000', months: '12' })
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  const load = () => listGoals(memberId).then(setGoals).catch(e => setError(e.message))
-  useEffect(() => { load() }, [memberId])
-
-  // Average of the last 12 months that have a record
-  const avgMonthly = useMemo(() => {
-    const vals = []
-    const rows = [...yearlySavings].sort((a, b) => String(b.year).localeCompare(String(a.year)))
-    for (const r of rows) for (const m of [...MONTHS].reverse()) {
-      const v = Number(r[m]) || 0
-      if (v > 0 && vals.length < 12) vals.push(v)
-    }
-    return vals.length ? vals.reduce((s, v) => s + v, 0) / vals.length : 0
-  }, [yearlySavings])
-
-  const save = async (e) => {
-    e.preventDefault()
-    setError('')
-    const amount = Number(form.targetAmount)
-    if (!form.title.trim() || !(amount > 0)) return setError('Give the plan a name and a target amount.')
-    setBusy(true)
-    try {
-      await addGoal({ memberId, title: form.title.trim(), targetAmount: Math.round(amount), targetDate: form.targetDate || null })
-      setForm({ title: '', targetAmount: '', targetDate: '' })
-      await load()
-    } catch (x) { setError(x.message) } finally { setBusy(false) }
-  }
-
-  const calcTotal = (Number(calc.monthly) || 0) * (Number(calc.months) || 0)
-
+function Details({ data, session }) {
+  const m = data.member
+  const rows = [['Name', m.name], ['Member number', session.accessCode], ['Phone', m.phone], ['NIN', m.nin], ['Accounts', data.records.map(r => r.label).join(', ')]]
   return (
-    <div className="grid gap-3">
-      <div className="s-card" style={{ padding: 16 }}>
-        <div className="s-ink" style={{ fontWeight: 700 }}>Your saving pace</div>
-        <p className="s-muted" style={{ fontSize: 13.5, marginTop: 3 }}>
-          {avgMonthly > 0 ? <>On average you save <b className="s-ink">{ugx(avgMonthly)}</b> a month.</> : 'Your average will show here once monthly savings are recorded.'}
-        </p>
-      </div>
-
-      {goals.map(g => {
-        const target = Number(g.targetAmount) || 0
-        const pct = target ? Math.min(100, (savingsBalance / target) * 100) : 0
-        const remaining = Math.max(0, target - savingsBalance)
-        const due = g.targetDate ? new Date(g.targetDate) : null
-        const monthsLeft = due ? monthsBetween(new Date(), due) : 0
-        const perMonth = due && monthsLeft > 0 ? remaining / monthsLeft : null
-        const etaMonths = avgMonthly > 0 ? Math.ceil(remaining / avgMonthly) : null
-        return (
-          <div key={g.id} className="s-card" style={{ padding: 16 }}>
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <div className="flex items-center gap-2"><Target size={17} className="s-brown" /><span className="s-ink" style={{ fontWeight: 700 }}>{g.title}</span></div>
-                <div className="s-muted" style={{ fontSize: 12.5, marginTop: 2 }}>Target {ugx(target)}{due ? ` by ${due.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })}` : ''}</div>
-              </div>
-              <button className="s-btn s-btn-ghost" style={{ padding: 7 }} aria-label="Remove plan" onClick={() => deleteGoal(g.id).then(load).catch(e => setError(e.message))}><Trash2 size={15} /></button>
-            </div>
-            <div className="s-bar-track" style={{ marginTop: 12 }}><div className="s-bar-fill" style={{ width: `${pct}%` }} /></div>
-            <div className="flex justify-between" style={{ fontSize: 12.5, marginTop: 6 }}>
-              <span className="s-ink">{pct.toFixed(0)}% reached</span>
-              <span className="s-muted">{remaining > 0 ? `${ugx(remaining)} to go` : 'Goal reached'}</span>
-            </div>
-            {remaining > 0 && (
-              <p className="s-muted" style={{ fontSize: 13, marginTop: 8 }}>
-                {perMonth !== null && <>Save <b className="s-ink">{ugx(Math.ceil(perMonth))}</b> a month to reach it on time. </>}
-                {due && monthsLeft === 0 && <>The target date has arrived. </>}
-                {etaMonths !== null && <>At your current pace you will reach it in about <b className="s-ink">{etaMonths} month{etaMonths === 1 ? '' : 's'}</b>.</>}
-              </p>
-            )}
-          </div>
-        )
-      })}
-
-      <form onSubmit={save} className="s-card" style={{ padding: 16 }}>
-        <div className="s-ink" style={{ fontWeight: 700, marginBottom: 10 }}>New savings plan</div>
-        <div className="grid gap-3 md:grid-cols-3">
-          <div><span className="s-label">What are you saving for?</span><input className="s-input" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} placeholder="e.g. School fees, a cow" /></div>
-          <div><span className="s-label">Target amount (UGX)</span><input type="number" min="1" className="s-input" value={form.targetAmount} onChange={e => setForm({ ...form, targetAmount: e.target.value })} /></div>
-          <div><span className="s-label">By when? (optional)</span><input type="date" className="s-input" value={form.targetDate} onChange={e => setForm({ ...form, targetDate: e.target.value })} /></div>
-        </div>
-        {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
-        <button className="s-btn s-btn-primary" style={{ marginTop: 12 }} disabled={busy}>{busy ? <Loader2 size={17} className="s-spin" /> : <Plus size={17} />} Add plan</button>
-      </form>
-
-      <div className="s-card" style={{ padding: 16 }}>
-        <div className="s-ink" style={{ fontWeight: 700, marginBottom: 10 }}>Savings calculator</div>
-        <div className="grid grid-cols-2 gap-3">
-          <div><span className="s-label">Save each month (UGX)</span><input type="number" min="0" className="s-input" value={calc.monthly} onChange={e => setCalc({ ...calc, monthly: e.target.value })} /></div>
-          <div><span className="s-label">For how many months</span><input type="number" min="0" className="s-input" value={calc.months} onChange={e => setCalc({ ...calc, months: e.target.value })} /></div>
-        </div>
-        <p className="s-muted" style={{ fontSize: 13.5, marginTop: 10 }}>
-          You will add <b className="s-ink">{ugx(calcTotal)}</b>, making a balance of <b className="s-ink">{ugx(savingsBalance + calcTotal)}</b>
-          {' '}— enough for <b className="s-ink">{Math.floor(calcTotal / SHARE_PRICE)}</b> more share{Math.floor(calcTotal / SHARE_PRICE) === 1 ? '' : 's'} at {ugx(SHARE_PRICE)} each.
-        </p>
-      </div>
+    <div className="s-card" style={{ padding: 16 }}>
+      {rows.map(([k, v]) => <div key={k} className="s-order-row" style={{ padding: '9px 0' }}><span className="s-muted">{k}</span><span className="s-ink">{v || 'Not recorded'}</span></div>)}
+      <Link to="/chat?do=details" className="s-btn s-btn-ghost" style={{ width: '100%', marginTop: 12 }}><MessageCircle size={16} /> Ask to change my details</Link>
     </div>
   )
 }
+
+const TABS = [
+  ['overview', 'Dashboard', LayoutDashboard], ['shares', 'Shares', PieChart], ['statement', 'Statement', FileText],
+  ['plan', 'Savings plan', Target], ['orders', 'Orders', ListChecks], ['details', 'My details', UserRound],
+]
 
 export default function MemberPortal() {
   const { member: session, logout } = useMemberSession()
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [tab, setTab] = useState('overview')
+  const [month, setMonth] = useState('')
   const [loading, setLoading] = useState(true)
 
   const load = async () => {
     setLoading(true)
     try {
-      const d = await getPortalData(session.memberId)
+      const d = await getPortalData()
       if (!d.member) { logout('Your member record could not be found. Please contact the admin.'); return }
       setData(d); setError('')
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [session.memberId])
 
-  const savingsBalance = Number(data?.savings?.savingAmount) || 0
-  const shareCount = Number(data?.shares?.shareCount ?? data?.member?.noOfShares) || 0
-
-  const download = () => generateMemberStatementPDF({
-    member: data.member, shares: data.shares, savings: data.savings, investor: data.investor,
-    yearlySavings: data.yearlySavings, transactions: data.transactions,
-  })
-
-  const tabs = [
-    { key: 'overview', label: 'Overview' },
-    { key: 'statement', label: 'Statement' },
-    { key: 'plan', label: 'Savings plan' },
-  ]
+  const go = (key, date = '') => { setMonth(date); setTab(key); window.scrollTo({ top: 0 }) }
+  const openOrders = (data?.orders || []).filter(isOpenOrder).length
+  const name = data?.member?.name || session.memberName || ''
 
   return (
-    <div className="s-wrap" style={{ paddingTop: 16, paddingBottom: 24 }}>
-      <div className="s-hero">
-        <div className="flex items-center gap-3">
+    <div className="s-wrap s-member" style={{ paddingTop: 16, paddingBottom: 24 }}>
+      <div className="s-card s-profile">
+        <div className="flex items-center gap-3" style={{ minWidth: 0, flex: '1 1 280px' }}>
           {data?.member?.photo
-            ? <img className="s-avatar" src={data.member.photo} alt="" />
-            : <div className="s-avatar flex items-center justify-center" style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 22 }}>{(session.memberName || '?').charAt(0)}</div>}
+            ? <img className="s-profile-photo" src={data.member.photo} alt="" />
+            : <div className="s-profile-photo">{(name || '?').charAt(0)}</div>}
           <div style={{ minWidth: 0, flex: 1 }}>
-            <div className="s-hero-muted" style={{ fontSize: 12.5 }}>Welcome back</div>
-            <div style={{ fontFamily: 'Outfit', fontWeight: 800, fontSize: 21, lineHeight: 1.15, overflow: 'hidden', textOverflow: 'ellipsis' }}>{data?.member?.name || session.memberName}</div>
-            <div className="s-hero-muted" style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', letterSpacing: '.06em' }}>{session.accessCode}</div>
+            <h1 className="s-profile-name">{name}</h1>
+            <div className="s-muted" style={{ fontSize: 13, fontFamily: 'ui-monospace, monospace', letterSpacing: '.05em' }}>{session.accessCode}</div>
           </div>
-          <button onClick={load} className="s-btn" style={{ padding: 8, background: 'rgba(255,255,255,0.14)', color: '#fff' }} aria-label="Refresh"><RefreshCw size={16} className={loading ? 's-spin' : ''} /></button>
-          <button onClick={() => logout()} className="s-btn" style={{ padding: '8px 12px', background: 'rgba(255,255,255,0.14)', color: '#fff', fontSize: 13 }}><LogOut size={15} /> Log out</button>
+          <button onClick={load} className="s-btn s-btn-ghost" style={{ padding: 9 }} aria-label="Refresh"><RefreshCw size={16} className={loading ? 's-spin' : ''} /></button>
+          <button onClick={() => logout()} className="s-btn s-btn-ghost" style={{ padding: 9 }} aria-label="Log out"><LogOut size={16} /></button>
+        </div>
+        <div className="s-profile-actions">
+          <Link to="/chat?do=deposit" className="s-btn s-btn-primary"><ArrowDownLeft size={17} /> Deposit</Link>
+          <Link to="/chat?do=withdraw" className="s-btn s-btn-brown"><ArrowUpRight size={17} /> Withdraw</Link>
         </div>
       </div>
 
-      <Link to="/news" className="s-card" style={{ marginTop: 12, padding: '12px 14px', display: 'flex', alignItems: 'center', gap: 12, textDecoration: 'none' }}>
-        <span style={{ width: 38, height: 38, borderRadius: 11, background: 'var(--s-brown-100)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Megaphone size={18} className="s-brown" /></span>
-        <span style={{ flex: 1 }}><span className="s-ink" style={{ display: 'block', fontWeight: 700 }}>SACCO news & updates</span><span className="s-muted" style={{ fontSize: 12.5 }}>Latest announcements, photos and videos</span></span>
-        <ChevronRight size={18} className="s-muted" />
-      </Link>
-
-      <div className="s-tabs" style={{ marginTop: 14 }}>
-        {tabs.map(t => <button key={t.key} className={`s-tab ${tab === t.key ? 'active' : ''}`} onClick={() => setTab(t.key)}>{t.label}</button>)}
-      </div>
-
-      <div style={{ marginTop: 14 }}>
-        {error && <div className="s-alert s-alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-        {!data && loading && <div className="s-empty"><Loader2 size={22} className="s-spin" /></div>}
-        {data && tab === 'overview' && <Overview data={data} savingsBalance={savingsBalance} shareCount={shareCount} />}
-        {data && tab === 'statement' && <Statement data={data} onDownload={download} />}
-        {data && tab === 'plan' && <Planning memberId={session.memberId} savingsBalance={savingsBalance} yearlySavings={data.yearlySavings} />}
+      <div className="s-portal">
+        <nav className="s-side" aria-label="My account">
+          {TABS.map(([key, label, Icon]) => (
+            <button key={key} className={`s-side-item ${tab === key ? 'active' : ''}`} aria-current={tab === key ? 'page' : undefined} onClick={() => go(key)}>
+              <Icon size={17} /> <span>{label}</span>
+              {key === 'orders' && openOrders > 0 && <span className="s-side-count">{openOrders}</span>}
+            </button>
+          ))}
+        </nav>
+        <div style={{ minWidth: 0 }}>
+          {error && <div className="s-alert s-alert-error" style={{ marginBottom: 12 }}>{error}</div>}
+          {!data && loading && <div className="s-empty"><Loader2 size={22} className="s-spin" /></div>}
+          {data && tab === 'overview' && <Dashboard data={data} go={go} />}
+          {data && tab === 'shares' && <Shares data={data} />}
+          {data && tab === 'statement' && <MemberStatement key={month} data={data} memberNumber={session.accessCode} initialDate={month} />}
+          {data && tab === 'plan' && <SavingsPlans memberId={session.memberId} savingsBalance={data.savingsBalance} transactions={data.transactions} />}
+          {data && tab === 'orders' && (
+            <div className="s-card" style={{ padding: '14px 16px 4px' }}>
+              <div className="s-ink" style={{ fontWeight: 700 }}>Your orders</div>
+              {data.orders.length ? <OrderList orders={data.orders} /> : <div className="s-empty">No orders yet. Deposits and withdrawals you order in the chat are listed here.</div>}
+            </div>
+          )}
+          {data && tab === 'details' && <Details data={data} session={session} />}
+        </div>
       </div>
     </div>
   )

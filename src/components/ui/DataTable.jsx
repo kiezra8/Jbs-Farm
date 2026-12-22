@@ -69,7 +69,7 @@ export default function DataTable({ columns, data, pageSize = 10, emptyMessage =
               >
                 {columns.map(col => (
                   <td key={col.key || col.label} className="px-4 py-3 text-slate-300">
-                    {col.render ? col.render(row[col.key], row) : (row[col.key] ?? '—')}
+                    {col.render ? col.render(row[col.key], row, (page - 1) * pageSize + i) : (row[col.key] ?? '—')}
                   </td>
                 ))}
               </tr>
@@ -103,7 +103,7 @@ export default function DataTable({ columns, data, pageSize = 10, emptyMessage =
               <tr key={row.id ?? i}>
                 {columns.map(col => (
                   <td key={col.key || col.label} className="px-4 py-2">
-                    {col.render ? col.render(row[col.key], row) : (row[col.key] ?? '—')}
+                    {col.render ? col.render(row[col.key], row, i) : (row[col.key] ?? '—')}
                   </td>
                 ))}
               </tr>
