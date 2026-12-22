@@ -32,9 +32,12 @@ export default function Login() {
     if (passwordRecovery) {
       if (password.length < 8) return setError('Use at least 8 characters.')
       if (password !== confirm) return setError('The passwords do not match.')
-      return run(async () => { await setNewPassword(password); navigate('/dashboard', { replace: true }) })
+      return run(async () => {
+        const who = await setNewPassword(password)
+        navigate(who === 'member' ? '/account?reset=1' : '/dashboard', { replace: true })
+      })
     }
-    if (mode === 'signin') return run(async () => { await signIn(email, password); navigate('/dashboard', { replace: true }) })
+    if (mode === 'signin') return run(async () => { const who = await signIn(email, password); navigate(who === 'member' ? '/account' : '/dashboard', { replace: true }) })
     if (mode === 'forgot') return run(async () => { await sendPasswordReset(email); setInfo('A password reset link was sent to your email.') })
   }
 
@@ -101,7 +104,7 @@ export default function Login() {
               <div className="relative">
                 <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Email"
-                  className="input-field pl-9" autoComplete="email" autoFocus required />
+                  className="input-field pl-9" autoComplete="off" autoFocus required />
               </div>
             )}
 
@@ -110,7 +113,7 @@ export default function Login() {
                 <KeyRound size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input type={showPw ? 'text' : 'password'} value={password} onChange={e => setPassword(e.target.value)}
                   placeholder={passwordRecovery ? 'New password (8+ characters)' : 'Password'}
-                  className="input-field pl-9 pr-10" autoComplete={mode === 'signin' && !passwordRecovery ? 'current-password' : 'new-password'} required />
+                  className="input-field pl-9 pr-10" autoComplete={mode === 'signin' && !passwordRecovery ? 'off' : 'new-password'} required />
                 <button type="button" onClick={() => setShowPw(s => !s)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition-colors">
                   {showPw ? <EyeOff size={16} /> : <Eye size={16} />}

@@ -574,6 +574,43 @@ begin
       where substring(t.description from '^\[mid:([^\]]+)\]') = any (ids)));
 end $$;
 
+-- Members sign up with an email and password. Their records are tied to that login (its id),
+-- never to the email text alone, because Supabase does not check that the email is really theirs.
+alter table public."memberApplications" add column if not exists "authUserId" uuid;
+create index if not exists member_applications_auth_user on public."memberApplications" ("authUserId");
+
+-- Member logins never get a staff profile row (so nobody can switch one on by mistake)
+create or replace function public.add_profile_for_new_login() returns trigger
+  language plpgsql security definer set search_path = public
+  as $$
+begin
+  if coalesce(new.raw_user_meta_data ->> 'kind', '') = 'member' then return new; end if;
+  insert into public.profiles (id, email, full_name)
+  values (new.id, lower(coalesce(new.email, '')), coalesce(new.raw_user_meta_data ->> 'full_name', new.raw_user_meta_data ->> 'name', ''))
+  on conflict (id) do nothing;
+  return new;
+end $$;
+delete from public.profiles p using auth.users u
+  where u.id = p.id and coalesce(u.raw_user_meta_data ->> 'kind', '') = 'member' and not p.active;
+
+-- Signing in with email and password: the login must be the one that made the application
+create or replace function public.member_login_auth() returns jsonb
+  language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := auth.uid(); app public."memberApplications"; a public."memberAccounts"; r jsonb;
+begin
+  if v_uid is null then return jsonb_build_object('error', 'not_found'); end if;
+  select * into app from public."memberApplications" where "authUserId" = v_uid order by "createdAt" desc limit 1;
+  if app.id is null then return jsonb_build_object('error', 'not_found'); end if;
+  if app.status = 'pending' then return jsonb_build_object('error', 'pending'); end if;
+  if app.status <> 'approved' then return jsonb_build_object('error', 'declined', 'reason', coalesce(app."decisionReason", '')); end if;
+  select * into a from public."memberAccounts"
+    where "applicationId" = app.id or "memberId" = app."memberId" order by ("applicationId" = app.id) desc nulls last limit 1;
+  r := app_private.refusal(a);
+  if r is not null then return r; end if;
+  update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
+  return app_private.account_json(a);
+end $$;
+
 create or replace function public.member_sign_up(p_form jsonb, p_receipt text default '', p_amount text default '') returns jsonb
   language plpgsql security definer set search_path = '' as $$
 declare
@@ -583,9 +620,14 @@ declare
   v_receipt text := ltrim(regexp_replace(left(coalesce(p_receipt, ''), 20), '\D', '', 'g'), '0');
   v_amount numeric := nullif(regexp_replace(left(coalesce(p_amount, ''), 20), '\D', '', 'g'), '')::numeric;
   v_app uuid := gen_random_uuid();
+  v_uid uuid := auth.uid();
   v_people text[]; v_proof text; v_ids text[]; v_reason text; v_bytes bytea; v_code text;
   m public."saccoMembers"; a public."memberAccounts";
 begin
+  if v_uid is null then raise exception 'Sign up with your email and a password.'; end if;
+  if exists (select 1 from public."memberApplications" where "authUserId" = v_uid and status <> 'declined') then
+    raise exception 'This email already has an account. Sign in with your email and password.';
+  end if;
   if coalesce(v_name, '') = '' or length(app_private.phone_key(v_phone)) < 9 then
     raise exception 'Enter your full name and a valid phone number.';
   end if;
@@ -599,13 +641,33 @@ begin
 
   insert into public."memberApplications"
     (id, "fullName", phone, email, nin, "dateOfBirth", gender, address, occupation, photo,
-     "nokName", "nokPhone", "nokRelationship", "nokNin", "nokPhoto", status, "createdAt")
+     "nokName", "nokPhone", "nokRelationship", "nokNin", "nokPhoto", status, "createdAt", "authUserId")
   values (v_app, v_name, v_phone, left(coalesce(p_form ->> 'email', ''), 200), left(coalesce(p_form ->> 'nin', ''), 60),
      left(coalesce(p_form ->> 'dateOfBirth', ''), 30), left(coalesce(p_form ->> 'gender', ''), 30),
      left(coalesce(p_form ->> 'address', ''), 300), left(coalesce(p_form ->> 'occupation', ''), 200), coalesce(p_form ->> 'photo', ''),
      left(coalesce(p_form ->> 'nokName', ''), 200), regexp_replace(left(coalesce(p_form ->> 'nokPhone', ''), 40), '[\s().-]', '', 'g'),
      left(coalesce(p_form ->> 'nokRelationship', ''), 100), left(coalesce(p_form ->> 'nokNin', ''), 60), coalesce(p_form ->> 'nokPhoto', ''),
-     'pending', now());
+     'pending', now(), v_uid);
+
+  -- New members never get a number here: they wait for the SACCO to approve the application.
+  -- Only someone who says they are already a member can be matched to their records.
+  if coalesce(p_form ->> 'existing', '') <> 'true' then return jsonb_build_object('account', null); end if;
+
+  -- A member who already has a member code: the code proves it (once; a code already tied to another login waits for the SACCO)
+  if coalesce(p_form ->> 'accessCode', '') <> '' then
+    a := app_private.account_for(p_form ->> 'accessCode');
+    if a.id is not null and a.status = 'active' and app_private.names_agree(v_name, a."memberName")
+       and not exists (select 1 from public."memberApplications" x where x.status = 'approved' and x."authUserId" is not null
+                       and x."authUserId" <> v_uid and (x.id = a."applicationId" or x."memberId" = a."memberId")) then
+      v_reason := 'Existing member confirmed by their member code';
+      update public."memberApplications" set status = 'approved', "decisionReason" = v_reason, "decidedAt" = now(), "memberId" = a."memberId" where id = v_app;
+      insert into public."memberActions" (action, reason, "memberId", "applicationId", "memberName", "createdAt")
+      values ('Email sign-in added to member', v_reason, a."memberId", v_app, a."memberName", now());
+      update public."memberAccounts" set "lastLoginAt" = now() where id = a.id;
+      return app_private.account_json(a);
+    end if;
+    return jsonb_build_object('account', null, 'codeWrong', true);
+  end if;
 
   -- An existing member is proved by the phone number on file...
   select array_agg(distinct x."personId") into v_people from public."saccoMembers" x
@@ -734,6 +796,8 @@ begin
     execute format('grant execute on function public.%s to anon, authenticated', f);
   end loop;
 end $$;
+revoke all on function public.member_login_auth() from public, anon;
+grant execute on function public.member_login_auth() to authenticated;
 revoke all on function public.member_login_google() from public, anon;
 grant execute on function public.member_login_google() to authenticated;
 

@@ -40,11 +40,31 @@ const Field = ({ label, required, children }) => (
   <div><span className="s-label">{label}{required && ' *'}</span>{children}</div>
 )
 
+// Date of birth typed as numbers: "15081990" shows as 15/08/1990, with the number keypad on phones.
+// The form keeps it as 1990-08-15 once it is a real date, or the typed text until then.
+const isoDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '')
+function DobInput({ value, onChange }) {
+  const [text, setText] = useState(() => (isoDate(value) ? value.split('-').reverse().join('/') : value || ''))
+  const type = (e) => {
+    const d = e.target.value.replace(/\D/g, '').slice(0, 8)
+    const shown = d.slice(0, 2) + (d.length > 2 ? '/' + d.slice(2, 4) : '') + (d.length > 4 ? '/' + d.slice(4) : '')
+    setText(shown)
+    if (!d) return onChange('')
+    if (d.length < 8) return onChange(shown)
+    const [day, month, year] = [+d.slice(0, 2), +d.slice(2, 4), +d.slice(4)]
+    const when = new Date(Date.UTC(year, month - 1, day))
+    const real = when.getUTCFullYear() === year && when.getUTCMonth() === month - 1 && when.getUTCDate() === day
+    onChange(real && year >= 1900 && when <= new Date() ? `${d.slice(4)}-${d.slice(2, 4)}-${d.slice(0, 2)}` : shown)
+  }
+  return <input className="s-input" inputMode="numeric" autoComplete="bday" placeholder="DD/MM/YYYY" value={text} onChange={type} maxLength={10} />
+}
+
 function BackButton({ onClick }) {
   return <button type="button" onClick={onClick} className="s-btn s-btn-ghost" style={{ padding: '7px 12px', marginBottom: 14 }}><ArrowLeft size={16} /> Back</button>
 }
 
 const EMPTY = {
+  password: '', confirm: '', accessCode: '',
   fullName: '', phone: '', email: '', nin: '', dateOfBirth: '', gender: '', address: '', occupation: '', photo: '',
   nokName: '', nokPhone: '', nokRelationship: '', nokNin: '', nokPhoto: '',
 }
@@ -62,18 +82,23 @@ function SignUp({ onBack, onDone }) {
     e.preventDefault()
     setError('')
     if (existing === null) return setError('Tell us whether you are already a member of the SACCO.')
+    if (!/^\S+@\S+\.\S+$/.test(f.email.trim())) return setError('Enter a valid email address. You will sign in with it.')
+    if (f.password.length < 8) return setError('Choose a password of at least 8 characters.')
+    if (f.password !== f.confirm) return setError('The two passwords are not the same.')
     if (!f.photo) return setError('Please add your photo.')
     if (!f.nokPhoto) return setError("Please add your next of kin's photo.")
     if (f.phone.replace(/\D/g, '').length < 9) return setError('Enter a valid phone number.')
+    if (f.dateOfBirth && !isoDate(f.dateOfBirth)) return setError('Enter your date of birth as day, month and year, for example 15/08/1990.')
     setBusy(true)
-    try { onDone(await signUp(f, existing ? { receiptNo, receiptAmount } : {})) } catch (x) { setError(x.message) } finally { setBusy(false) }
+    const form = { ...f, existing, accessCode: existing ? f.accessCode.trim() : '' }
+    try { onDone(await signUp(form, existing ? { receiptNo, receiptAmount } : {})) } catch (x) { setError(x.message) } finally { setBusy(false) }
   }
 
   return (
     <form onSubmit={submit}>
       <BackButton onClick={onBack} />
       <div className="s-h2">Become a member</div>
-      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Existing members get their member number as soon as their details are confirmed. New members wait for the SACCO's approval.</p>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 4 }}>Sign up once with your email and a password. After that you sign in with them, no code to remember. Existing members get in as soon as their details are confirmed; new members wait for the SACCO's approval.</p>
 
       <div className="s-card" style={{ padding: 16, marginTop: 16 }}>
         <div className="s-ink" style={{ fontWeight: 700, marginBottom: 10 }}>Are you already a member of the SACCO?</div>
@@ -83,13 +108,23 @@ function SignUp({ onBack, onDone }) {
         </div>
         {existing && (
           <>
-            <p className="s-muted" style={{ fontSize: 13.5, margin: '12px 0' }}>Use the names and phone number the SACCO has for you. Add one of your payment receipts so we can confirm it is you.</p>
-            <div className="grid gap-3 grid-cols-2">
+            <p className="s-muted" style={{ fontSize: 13.5, margin: '12px 0' }}>Use the names and phone number the SACCO has for you. If you have a member code, enter it. If not, add one of your payment receipts so we can confirm it is you.</p>
+            <Field label="Member code, if you have one"><input className="s-input s-code-input" value={f.accessCode} onChange={set('accessCode')} placeholder="JBS-XXXXXX" autoComplete="off" /></Field>
+            <div className="grid gap-3 grid-cols-2" style={{ marginTop: 12 }}>
               <Field label="Receipt number"><input inputMode="numeric" aria-label="Receipt number" className="s-input" value={receiptNo} onChange={e => setReceiptNo(e.target.value)} /></Field>
               <Field label="Amount on it (UGX)"><input inputMode="numeric" aria-label="Amount on the receipt" className="s-input" value={receiptAmount} onChange={e => setReceiptAmount(e.target.value)} /></Field>
             </div>
           </>
         )}
+      </div>
+
+      <div className="s-card" style={{ padding: 16, marginTop: 14 }}>
+        <div className="s-kicker" style={{ marginBottom: 12 }}>How you will sign in</div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="md:col-span-2"><Field label="Email" required><input required type="email" className="s-input" value={f.email} onChange={set('email')} autoComplete="email" /></Field></div>
+          <Field label="Password (8+ characters)" required><input required type="password" className="s-input" value={f.password} onChange={set('password')} autoComplete="new-password" minLength={8} /></Field>
+          <Field label="Type the password again" required><input required type="password" className="s-input" value={f.confirm} onChange={set('confirm')} autoComplete="new-password" minLength={8} /></Field>
+        </div>
       </div>
 
       <div className="s-card" style={{ padding: 16, marginTop: 14 }}>
@@ -99,8 +134,7 @@ function SignUp({ onBack, onDone }) {
           <Field label="Full name" required><input required className="s-input" value={f.fullName} onChange={set('fullName')} autoComplete="name" /></Field>
           <Field label="Phone number" required><input required type="tel" className="s-input" value={f.phone} onChange={set('phone')} placeholder="07XX XXX XXX" autoComplete="tel" /></Field>
           <Field label="National ID (NIN)"><input className="s-input" value={f.nin} onChange={set('nin')} /></Field>
-          <Field label="Email"><input type="email" className="s-input" value={f.email} onChange={set('email')} autoComplete="email" /></Field>
-          <Field label="Date of birth"><input type="date" className="s-input" value={f.dateOfBirth} onChange={set('dateOfBirth')} /></Field>
+          <Field label="Date of birth"><DobInput value={f.dateOfBirth} onChange={set('dateOfBirth')} /></Field>
           <Field label="Gender">
             <select className="s-input" value={f.gender} onChange={set('gender')}>
               <option value="">Select</option><option>Female</option><option>Male</option>
@@ -124,27 +158,9 @@ function SignUp({ onBack, onDone }) {
 
       {error && <div className="s-alert s-alert-error" style={{ marginTop: 14 }}>{error}</div>}
       <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 16, padding: 14 }} disabled={busy}>
-        {busy ? <Loader2 size={18} className="s-spin" /> : <UserPlus size={18} />} {existing ? 'Get my member number' : 'Submit application'}
+        {busy ? <Loader2 size={18} className="s-spin" /> : <UserPlus size={18} />} {existing ? 'Create my account' : 'Submit application'}
       </button>
     </form>
-  )
-}
-
-function NumberIssued({ account }) {
-  const { login } = useMemberSession()
-  const [copied, setCopied] = useState(false)
-  const copy = () => navigator.clipboard?.writeText(account.accessCode).then(() => setCopied(true), () => {})
-  return (
-    <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 460, margin: '0 auto' }}>
-      <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
-      <div className="s-h2" style={{ marginTop: 10 }}>Welcome, {account.memberName}</div>
-      <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>This is your member number. You log in with it, so write it down and do not share it.</p>
-      <div className="s-ink" style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 800, fontSize: 28, letterSpacing: '.08em', margin: '16px 0' }}>{account.accessCode}</div>
-      <div className="grid gap-3">
-        <button type="button" className="s-btn s-btn-ghost" onClick={copy}>{copied ? 'Copied' : 'Copy my number'}</button>
-        <button type="button" className="s-btn s-btn-primary" onClick={() => login(account)}><LogIn size={18} /> Open my account</button>
-      </div>
-    </div>
   )
 }
 
@@ -216,7 +232,7 @@ function StatusCheck({ onBack }) {
 
 function SignInPage({ onSignUp, onStatus, notice }) {
   const [params, setParams] = useSearchParams()
-  const { signIn, signInWithGoogle, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
+  const { signIn, signInWithGoogle, sendPasswordReset, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
   const { login, clearNotice } = useMemberSession()
   const [googleBusy, setGoogleBusy] = useState(params.get('google') === '1')
   const [googleError, setGoogleError] = useState('')
@@ -250,14 +266,21 @@ function SignInPage({ onSignUp, onStatus, notice }) {
   const [codeError, setCodeError] = useState('')
   const [codeBusy, setCodeBusy] = useState(false)
 
+  const [info, setInfo] = useState(params.get('reset') === '1' ? 'Your new password is saved. Sign in with it.' : '')
   const submit = async (e) => {
     e.preventDefault()
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setInfo('')
     try {
-      await signIn(email, password) // the admin's Account view takes over
+      await signIn(email, password) // staff: the Account view takes over; a member: their account opens
     } catch (x) {
       setError(x.message || 'Sign-in failed. Please try again.')
     } finally { setBusy(false) }
+  }
+
+  const forgot = async () => {
+    setError(''); setInfo('')
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Type your email address above, then press Forgot password.')
+    try { await sendPasswordReset(email); setInfo('We sent a link to ' + email.trim() + '. Open it to choose a new password.') } catch (x) { setError(x.message) }
   }
 
   const submitCode = async (e) => {
@@ -271,13 +294,15 @@ function SignInPage({ onSignUp, onStatus, notice }) {
       <h1 className="s-h2">Sign in</h1>
       <form onSubmit={submit} className="s-card" style={{ padding: 18, marginTop: 14 }}>
         <span className="s-label">Email</span>
-        <input type="email" className="s-input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" required />
+        <input type="email" className="s-input" value={email} onChange={e => setEmail(e.target.value)} autoComplete="off" required />
         <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Password</span>
-        <input type="password" className="s-input" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required />
+        <input type="password" className="s-input" value={password} onChange={e => setPassword(e.target.value)} autoComplete="off" required />
         {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
+        {info && <div className="s-alert s-alert-ok" style={{ marginTop: 12 }}>{info}</div>}
         <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
           {busy ? <Loader2 size={18} className="s-spin" /> : <LogIn size={18} />} Sign in
         </button>
+        <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }} onClick={forgot}>Forgot password?</button>
       </form>
 
       {GOOGLE_SIGN_IN && <>
@@ -364,7 +389,8 @@ function AdminAccount() {
 export default function Account() {
   const { member, notice } = useMemberSession()
   const [params, setParams] = useSearchParams()
-  const [submitted, setSubmitted] = useState(null) // { account } after signing up; no account = waiting for the admin
+  const { login } = useMemberSession()
+  const [submitted, setSubmitted] = useState(null) // { codeWrong } after an application that waits for the SACCO
   const view = params.get('view') || 'choose'
   const go = (v) => setParams(v === 'choose' ? {} : { view: v })
 
@@ -374,19 +400,18 @@ export default function Account() {
 
   return (
     <div className="s-wrap" style={{ paddingTop: 20, paddingBottom: 24 }}>
-      {submitted?.account ? (
-        <NumberIssued account={submitted.account} />
-      ) : submitted ? (
+      {submitted ? (
         <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 460, margin: '0 auto' }}>
           <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
           <div className="s-h2" style={{ marginTop: 10 }}>Application received</div>
           <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>
-            Thank you. The SACCO will review your details and give you your member number. If you already have one, log in with it under Member's code.
+            {submitted.codeWrong ? 'That member code did not match your name, so the SACCO will check your details. ' : 'Thank you. The SACCO will review your details. '}
+            Once you are approved, sign in with your email and password.
           </p>
           <button className="s-btn s-btn-ghost" style={{ marginTop: 16 }} onClick={() => { setSubmitted(null); go('choose') }}>Done</button>
         </div>
       ) : view === 'signup' ? (
-        <SignUp onBack={() => go('choose')} onDone={(account) => { setSubmitted({ account }); window.scrollTo(0, 0) }} />
+        <SignUp onBack={() => go('choose')} onDone={({ account, codeWrong }) => { if (account) login(account); else setSubmitted({ codeWrong }); window.scrollTo(0, 0) }} />
       ) : view === 'code' ? (
         <CodeLogin onBack={() => go('choose')} />
       ) : view === 'status' ? (

@@ -60,13 +60,58 @@ export function generateAccessCode() {
 }
 
 // ─── Sign-up ─────────────────────────────────────────────────
+// While a member signs up or signs in with email and password, the short-lived login
+// must not be closed by the staff check in useAuthStore. This counts those moments.
+let memberAuthCount = 0
+export const memberAuthBusy = () => memberAuthCount > 0
+export async function holdMemberAuth(run) {
+  memberAuthCount++
+  try { return await run() } finally { memberAuthCount-- }
+}
+
+export const cleanEmail = (email) => String(email || '').toLowerCase().trim()
+
 /**
- * Sign up. An existing member proved by their phone number or a receipt gets their member
- * number at once; everyone else waits for the admin. Returns the new account, or null when waiting.
+ * Sign up with an email and password. The application is tied to that login, so later the member
+ * signs in with the same email and password. An existing member proved by their member code, phone
+ * number or a receipt gets in at once; everyone else waits for the SACCO.
+ * Returns { account } (null when waiting) and codeWrong when a member code did not match.
  */
 export async function signUp(form, { receiptNo = '', receiptAmount = '' } = {}) {
-  const data = await call('member_sign_up', { p_form: form, p_receipt: receiptNo, p_amount: receiptAmount })
-  return data?.account || null
+  const email = cleanEmail(form.email)
+  const password = String(form.password || '')
+  if (!email) throw new Error('Enter your email address.')
+  if (password.length < 8) throw new Error('Choose a password of at least 8 characters.')
+  const { password: _p, confirm: _c, ...details } = form
+  return holdMemberAuth(async () => {
+    try {
+      let { data, error } = await supabase.auth.signUp({ email, password, options: { data: { kind: 'member' } } })
+      if (error && /already (registered|exists)/i.test(error.message)) {
+        // Same email and password as before (for example a sign-up that did not finish): carry on
+        ;({ data, error } = await supabase.auth.signInWithPassword({ email, password }))
+        if (error) throw new Error('This email already has an account. Sign in with it, or use Forgot password.')
+      } else if (error) {
+        if (/password/i.test(error.message)) throw new Error('Choose a stronger password: at least 8 characters, mixing letters and numbers.')
+        if (/email/i.test(error.message)) throw new Error('Enter a valid email address.')
+        throw new Error(error.message)
+      }
+      if (!data?.session) throw new Error('Your account could not be created. Please try again.')
+      const res = await call('member_sign_up', { p_form: { ...details, email }, p_receipt: receiptNo, p_amount: receiptAmount })
+      return { account: res?.account || null, codeWrong: !!res?.codeWrong }
+    } finally {
+      await supabase.auth.signOut()
+    }
+  })
+}
+
+// Called while signed in with the member's email and password
+export async function loginWithPassword() {
+  const data = await call('member_login_auth')
+  if (data?.error === 'pending') throw new Error("Your application is still waiting for the SACCO's approval. You can sign in once it is approved.")
+  if (data?.error === 'declined') throw new Error(`Your application was not approved${data.reason ? `: ${data.reason}` : '.'} Please contact the SACCO office.`)
+  if (data?.error === 'inactive') throw new Error(deactivated(data.reason))
+  if (data?.error || !data?.account) throw new Error('Incorrect email or password. New here? Sign up first.')
+  return data.account
 }
 
 export async function checkApplicationStatus(phone) {

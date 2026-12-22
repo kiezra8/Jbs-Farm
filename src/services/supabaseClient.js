@@ -5,6 +5,9 @@ import { createClient } from '@supabase/supabase-js'
 // a .env file (the host building from GitHub) still works; a .env value overrides them.
 const PUBLIC_URL = 'https://hkdcfkmtdlmslhasrnhv.supabase.co'
 const PUBLIC_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrZGNma210ZGxtc2xoYXNybmh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMDE2MDEsImV4cCI6MjA5OTY3NzYwMX0.TB27Z8U-xipyyHvOzxfk3ry0wk53mL7lN6j0824JGqQ'
+// Opened from a "reset your password" email (Supabase removes this from the address once it has read it)
+export const openedFromResetLink = typeof window !== 'undefined' && /type=recovery/.test(window.location.hash || '')
+
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || PUBLIC_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY
 

@@ -1,7 +1,9 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
-import { loginWithGoogle } from '../site/memberApi'
+import { loginWithGoogle, loginWithPassword, memberAuthBusy, holdMemberAuth, cleanEmail } from '../site/memberApi'
+import { useMemberSession } from '../site/useMemberSession'
+import { openedFromResetLink } from '../services/supabaseClient'
 
 // Staff (ADMIN, CHAIRMAN, MANAGER, SECRETARY) each have a row in the Supabase table "profiles"
 // (see supabase/roles.sql). Roles live only in the database, never in this code.
@@ -32,6 +34,12 @@ export const useAuthStore = create(
         const apply = async (session) => {
           let role = null
           if (session) { try { role = await fetchStaffRole(session.user.id) } catch { role = null } }
+          if (memberAuthBusy()) return // a member signing up or in: that code closes the login itself
+          if (session && !role && (get().passwordRecovery || openedFromResetLink)) {
+            // A member choosing a new password from the email link: keep the login until it is saved
+            set({ isAuthenticated: false, user: null, authReady: true, passwordRecovery: true })
+            return
+          }
           if (session && !role) {
             // Not staff: a member signing in with Google gets their account, then the Google session is closed
             const isGoogle = session.user?.app_metadata?.provider === 'google'
@@ -57,25 +65,30 @@ export const useAuthStore = create(
         await apply(data.session)
       },
 
+      // One sign-in for everyone: staff get the system, members their account. Returns 'staff' or 'member'.
       signIn: async (email, password) => {
-        const cleanEmail = String(email || '').toLowerCase().trim()
-        const cleanPass = String(password || '').trim()
-        if (!cleanEmail) throw new Error('Please enter your email address.')
-        if (!cleanPass) throw new Error('Please enter your password.')
-        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password: cleanPass })
-        if (error) {
-          if (/not confirmed/i.test(error.message)) throw new Error('Confirm your email first: open the link Supabase sent to your inbox.')
-          if (/invalid login credentials/i.test(error.message)) throw new Error('Incorrect email or password.')
-          throw new Error(error.message)
-        }
-        let role = null
-        try { role = await fetchStaffRole(data.user.id) } catch (e) { await supabase.auth.signOut(); throw e }
-        if (!role) {
-          await supabase.auth.signOut()
-          throw new Error(`${cleanEmail} has no active staff role. In Supabase, open Table Editor → profiles and tick active on this email.`)
-        }
-        set({ isAuthenticated: true, user: staffUser(role) })
-        return true
+        const mail = cleanEmail(email)
+        const pass = String(password || '')
+        if (!mail) throw new Error('Please enter your email address.')
+        if (!pass) throw new Error('Please enter your password.')
+        return holdMemberAuth(async () => {
+          const { data, error } = await supabase.auth.signInWithPassword({ email: mail, password: pass })
+          if (error) {
+            if (/invalid login credentials/i.test(error.message)) throw new Error('Incorrect email or password.')
+            throw new Error(error.message)
+          }
+          let role = null
+          try { role = await fetchStaffRole(data.user.id) } catch { role = null }
+          if (role) {
+            set({ isAuthenticated: true, user: staffUser(role) })
+            return 'staff'
+          }
+          // A member: open their account on this device, then close the email login
+          let account
+          try { account = await loginWithPassword() } finally { await supabase.auth.signOut() }
+          useMemberSession.getState().login(account)
+          return 'member'
+        })
       },
 
       signInWithGoogle: async () => {
@@ -89,14 +102,22 @@ export const useAuthStore = create(
       clearGoogleLogin: () => set({ googleLogin: null }),
 
       sendPasswordReset: async (email) => {
-        const { error } = await supabase.auth.resetPasswordForEmail(String(email || '').trim(), { redirectTo: `${window.location.origin}/login` })
-        if (error) throw new Error(error.message)
+        const mail = cleanEmail(email)
+        if (!mail) throw new Error('Type your email address first.')
+        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${window.location.origin}/login` })
+        if (error) throw new Error(/rate|seconds/i.test(error.message) ? 'A link was sent a moment ago. Please wait a minute and try again.' : error.message)
       },
 
+      // Returns 'staff' or 'member'. A member then signs in again with the new password.
       setNewPassword: async (password) => {
-        const { error } = await supabase.auth.updateUser({ password })
+        const { data, error } = await supabase.auth.updateUser({ password })
         if (error) throw new Error(error.message)
+        let role = null
+        try { role = await fetchStaffRole(data.user.id) } catch { role = null }
+        if (role) { set({ passwordRecovery: false, isAuthenticated: true, user: staffUser(role) }); return 'staff' }
         set({ passwordRecovery: false })
+        await supabase.auth.signOut()
+        return 'member'
       },
 
       logout: async () => {
