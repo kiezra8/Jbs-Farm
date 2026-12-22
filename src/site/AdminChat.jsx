@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Send, ArrowLeft, Loader2, Search, Plus } from 'lucide-react'
+import { Send, ArrowLeft, Search, Plus } from 'lucide-react'
 import { listMessages, sendMessage, markChatRead, subscribeChat, listAccounts, listOrders } from './memberApi'
 import ChatRows from './ChatRows'
 import { needsAdmin } from './MoneyOrders'
@@ -110,7 +110,7 @@ export default function AdminChat() {
         </div>
       )}
       {error && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{error}</div>}
-      {loading && <div className="s-empty"><Loader2 size={20} className="s-spin" /></div>}
+      
       {!loading && threads.length === 0 && <div className="s-card s-empty" style={{ marginTop: 14 }}>No messages from members yet.</div>}
       <div className="grid gap-2" style={{ marginTop: 14 }}>
         {threads.map(t => (

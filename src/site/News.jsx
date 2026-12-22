@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Megaphone, LogIn, Loader2, X, Clock } from 'lucide-react'
+import { Megaphone, LogIn, X, Clock } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { listActiveNews } from './newsApi'
 import VideoFrame from './VideoFrame'
@@ -63,7 +63,7 @@ export default function News() {
       <h1 className="s-h2" style={{ fontSize: 26 }}>SACCO news & updates</h1>
 
       {error && <div className="s-alert s-alert-error" style={{ marginTop: 14 }}>{error}</div>}
-      {!items && !error && <div className="s-empty"><Loader2 size={22} className="s-spin" /></div>}
+      
       {items && items.length === 0 && <div className="s-card s-empty" style={{ marginTop: 16 }}>No updates right now. Check back soon.</div>}
 
       <div className="grid gap-4" style={{ marginTop: 16 }}>

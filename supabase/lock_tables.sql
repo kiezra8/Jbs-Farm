@@ -121,7 +121,7 @@ create or replace function app_private.person_ids(p_member text) returns text[] 
 $$;
 
 -- Which person a name in a shared investment means. A shorter name ("ROSETTE MAGEZI" for
--- "NAMAKULA ROSETTE MAGEZI") counts only when exactly one member fits it.
+-- "MUKASA JOHN PAUL") counts only when exactly one member fits it.
 create or replace function app_private.person_named(p_name text) returns text language sql stable set search_path = '' as $$
   with w as (select app_private.name_words(p_name) as words),
   hits as (

@@ -1,11 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  console.error('❌ Supabase credentials missing from .env file!')
-}
+// The project address and its public (anon) key. They are meant to be public: every visitor's browser
+// downloads them, and the database rules decide what they can do. Kept here so that a build without
+// a .env file (the host building from GitHub) still works; a .env value overrides them.
+const PUBLIC_URL = 'https://hkdcfkmtdlmslhasrnhv.supabase.co'
+const PUBLIC_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhrZGNma210ZGxtc2xoYXNybmh2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQxMDE2MDEsImV4cCI6MjA5OTY3NzYwMX0.TB27Z8U-xipyyHvOzxfk3ry0wk53mL7lN6j0824JGqQ'
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL || PUBLIC_URL
+const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY || PUBLIC_ANON_KEY
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   realtime: {

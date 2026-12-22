@@ -119,7 +119,7 @@ function MemberChat() {
         </div>
       </div>
       <div className="s-chat-scroll">
-        {loading && <div className="s-empty"><Loader2 size={20} className="s-spin" /></div>}
+        
         {!loading && messages.length === 0 && <div className="s-empty">No messages yet. Send the SACCO your first message.</div>}
         <ChatRows messages={messages} orders={orders} side="member" onDone={load} />
         <div ref={bottomRef} />

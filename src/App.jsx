@@ -38,9 +38,7 @@ const ProtectedRoute = () => {
   const { isAuthenticated, authReady } = useAuthStore()
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-950">
-        <div className="w-8 h-8 rounded-full border-2 border-green-500 border-t-transparent animate-spin" />
-      </div>
+      <div className="min-h-screen bg-white" />
     )
   }
   if (!isAuthenticated) return <Navigate to="/login" replace />

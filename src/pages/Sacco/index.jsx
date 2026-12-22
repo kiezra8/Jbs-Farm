@@ -1841,7 +1841,7 @@ export default function Sacco() {
               required
               type="text"
               className="input-field w-full font-semibold"
-              placeholder="e.g. AGABA DENNIS"
+              placeholder="e.g. OKELLO PETER"
               value={year2Form.name}
               onChange={e => updateYear2Field('name', e.target.value)}
             />
@@ -1991,7 +1991,7 @@ export default function Sacco() {
               required
               type="text"
               className="input-field w-full font-semibold"
-              placeholder="e.g. ATUKUNDA RUTH or PETER & MARY"
+              placeholder="e.g. NAMUBIRU JANE or PETER & MARY"
               value={investorForm.name}
               onChange={e => updateInvestorField('name', e.target.value)}
             />

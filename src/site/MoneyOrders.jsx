@@ -183,7 +183,7 @@ function AdminActions({ order, busy, run, payDetails }) {
     }))
   }
   if (failed) return <div className="s-alert s-alert-error" style={{ marginTop: 8 }}>{failed}</div>
-  if (!account) return <div style={{ padding: 10, textAlign: 'center' }}><Loader2 size={18} className="s-spin s-muted" /></div>
+  if (!account) return null
 
   return (
     <form className="s-order-form" onSubmit={confirm}>
@@ -305,7 +305,7 @@ export function OrderSheet({ action, investmentId, onClose, onPlaced }) {
           <div className="s-h2" style={{ fontSize: 19, flex: 1 }}>{title}</div>
           <button type="button" className="s-btn s-btn-ghost" style={{ padding: 8 }} onClick={onClose} aria-label="Close"><X size={18} /></button>
         </div>
-        {!data && !error && <div className="s-empty"><Loader2 size={20} className="s-spin" /></div>}
+        
         {data && (nothing ? (
           <p className="s-muted" style={{ fontSize: 14, margin: 0 }}>
             {data.savingsBalance > 0

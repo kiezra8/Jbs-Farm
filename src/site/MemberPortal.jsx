@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { LogOut, Loader2, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight, LayoutDashboard, FileText, Target, ListChecks, UserRound, ArrowDownLeft, ArrowUpRight, MessageCircle, Repeat } from 'lucide-react'
+import { LogOut, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight, LayoutDashboard, FileText, Target, ListChecks, UserRound, ArrowDownLeft, ArrowUpRight, MessageCircle, Repeat } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
 import { getPortalData } from './memberApi'
 import { sheetMonths } from './memberLedger'
@@ -184,8 +184,9 @@ export default function MemberPortal() {
   const [month, setMonth] = useState('')
   const [loading, setLoading] = useState(true)
 
-  const load = async () => {
-    setLoading(true)
+  // quiet: a background refresh, so nothing on screen changes until the new data is in
+  const load = async (quiet = false) => {
+    if (quiet !== true) setLoading(true)
     try {
       const d = await getPortalData()
       if (!d.member) { logout('Your member record could not be found. Please contact the SACCO office.'); return }
@@ -193,7 +194,7 @@ export default function MemberPortal() {
     } catch (e) { setError(e.message) } finally { setLoading(false) }
   }
   useEffect(() => { load() }, [session.memberId])
-  useLiveRefresh(load, 30000) // balances and orders confirmed by staff show without a manual refresh
+  useLiveRefresh(() => load(true), 30000) // balances and orders confirmed by staff show without a manual refresh
 
   const go = (key, date = '') => { setMonth(date); setTab(key); window.scrollTo({ top: 0 }) }
   const openOrders = (data?.orders || []).filter(isOpenOrder).length
@@ -230,7 +231,7 @@ export default function MemberPortal() {
         </nav>
         <div style={{ minWidth: 0 }}>
           {error && <div className="s-alert s-alert-error" style={{ marginBottom: 12 }}>{error}</div>}
-          {!data && loading && <div className="s-empty"><Loader2 size={22} className="s-spin" /></div>}
+          
           {data && tab === 'overview' && <Dashboard data={data} go={go} />}
           {data && tab === 'shares' && <Shares data={data} />}
           {data && tab === 'statement' && <MemberStatement key={month} data={data} memberNumber={session.accessCode} initialDate={month} />}
