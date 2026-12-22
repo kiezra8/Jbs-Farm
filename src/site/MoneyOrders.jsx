@@ -38,6 +38,38 @@ const Row = ({ label, children }) => (
   <div className="s-order-row"><span className="s-muted">{label}</span><span className="s-ink">{children}</span></div>
 )
 
+// Last 9 digits, as the database compares phone numbers
+const phoneKey = (s) => String(s || '').replace(/\D/g, '').slice(-9)
+
+// Before money goes out: is "Send to" a number the SACCO already had for this member?
+// Someone who knows a member's phone or a receipt can sign up as them and order a payout elsewhere.
+function PayoutCheck({ order, account }) {
+  const phones = account.phones || []
+  const shown = phones.map(p => '0' + p).join(', ')
+  const signUp = account.signUp
+  const sendTo = phoneKey(order.destination)
+  const known = order.method === 'Cash' || order.method === 'Bank' || (sendTo.length === 9 && phones.includes(sendTo))
+  return (
+    <>
+      <div className="s-order-effect">
+        <Row label="Phone on file">{shown || 'None'}</Row>
+      </div>
+      {!known && (
+        <div className="s-alert s-alert-error">
+          {phones.length ? 'Send to is not the phone number on file.' : 'There is no phone number on file for this member.'} Call the member
+          {phones.length ? ` on ${shown}` : ''} and make sure it is really them before sending money.
+        </div>
+      )}
+      {order.method === 'Bank' && <div className="s-alert s-alert-error">Check the bank account belongs to this member before sending.</div>}
+      {signUp && (
+        <div className="s-alert s-alert-error">
+          This member number was given automatically at sign-up on {new Date(signUp.at).toLocaleDateString()} ({signUp.reason}). Make sure the person is really this member.
+        </div>
+      )}
+    </>
+  )
+}
+
 export function OrderCard({ order, side, mine, onDone, payDetails = [] }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -183,6 +215,7 @@ function AdminActions({ order, busy, run, payDetails }) {
         {order.purpose === 'fee' && <span className="s-muted">Savings and shares stay the same.</span>}
       </div>
       {order.kind === 'withdrawal' && amount > canWithdraw && <div className="s-alert s-alert-error">More than this member can withdraw.</div>}
+      {order.kind === 'withdrawal' && <PayoutCheck order={order} account={account} />}
       {order.kind === 'deposit' && order.purpose === 'savings' && (
         <div>
           <label className="s-label" htmlFor={`free-${order.id}`}>How much of it can be withdrawn later? (UGX)</label>

@@ -1745,7 +1745,7 @@ export default function Sacco() {
               required
               type="text"
               className="input-field w-full font-semibold"
-              placeholder="e.g. AALIYAH SUMAYA"
+              placeholder="e.g. NAMUBIRU JANE"
               value={year1Form.name}
               onChange={e => updateYear1Field('name', e.target.value)}
             />

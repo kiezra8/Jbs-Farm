@@ -350,7 +350,16 @@ begin
         'shares', (select coalesce(sum(s."shareCount"), 0) from public."saccoShares" s where s."memberId"::text = m.id::text)) order by m."sheetSource", m.id), '[]')
       from public."saccoMembers" m join app_private.withdrawable(ids) w on w.id = m.id::text),
     'investment', (select jsonb_build_object('name', i.name, 'paid', i."investmentAmount", 'target', i."programAmount")
-      from public."saccoInvestors" i where i.id::text = o."investmentId"));
+      from public."saccoInvestors" i where i.id::text = o."investmentId"),
+    -- Before sending a withdrawal: the phone numbers the SACCO already had for this person
+    -- (not one typed at a sign-up that gave the number automatically), and that sign-up, if any
+    'phones', (select coalesce(jsonb_agg(distinct p), '[]') from (
+        select app_private.phone_key(m.phone) as p from public."saccoMembers" m where m.id::text = any (ids)
+        union select app_private.phone_key(x.phone) from public."memberApplications" x
+        where x.status = 'approved' and x."memberId"::text = any (ids) and coalesce(x."decisionReason", '') not like 'Existing member confirmed by%') s
+      where length(p) = 9),
+    'signUp', (select jsonb_build_object('reason', x.reason, 'at', x."createdAt") from public."memberActions" x
+      where x."memberId"::text = any (ids) and x.action = 'Member number issued at sign-up' order by x."createdAt" desc limit 1));
 end $$;
 
 create or replace function public.order_pay_to(p_id uuid, p_details text) returns void

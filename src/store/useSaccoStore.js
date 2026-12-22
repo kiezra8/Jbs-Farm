@@ -26,7 +26,6 @@ export function matchTwoFamiliarNames(nameA, nameB) {
   return matches >= 2
 }
 
-import seedData from '../db/sacco_seed.json'
 import { create } from 'zustand'
 import { db } from '../db/schema'
 import { format } from 'date-fns'
