@@ -104,6 +104,18 @@ export async function signUp(form, { receiptNo = '', receiptAmount = '' } = {}) 
   })
 }
 
+// ─── Authenticator app (supabase/authenticator.sql) ─────────────
+export const authenticatorStatus = () => callAsMember('member_authenticator')
+export const authenticatorStart = () => callAsMember('member_authenticator_start')
+export const authenticatorConfirm = (otp) => callAsMember('member_authenticator_confirm', { p_otp: otp })
+export const authenticatorRemove = () => callAsMember('member_authenticator_remove')
+
+// Forgot password, without email: the 6-digit code from the member's authenticator app
+export async function resetWithAuthenticator(email, otp, password) {
+  const data = await call('reset_password_with_authenticator', { p_email: cleanEmail(email), p_otp: String(otp || '').replace(/\D/g, ''), p_password: password })
+  if (data?.error) throw new Error('The email or the code is not right. Type the 6 digits your authenticator app shows now.')
+}
+
 // Called while signed in with the member's email and password
 export async function loginWithPassword() {
   const data = await call('member_login_auth')

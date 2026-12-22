@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { UserPlus, KeyRound, Search, Camera, ArrowLeft, Loader2, CheckCircle2, LogIn, LayoutDashboard, MessageCircle, LogOut, UserCheck } from 'lucide-react'
 import { useAuthStore } from '../store/useAuthStore'
 import { useMemberSession } from './useMemberSession'
-import { signUp, loginWithCode, checkApplicationStatus } from './memberApi'
+import { signUp, loginWithCode, checkApplicationStatus, resetWithAuthenticator } from './memberApi'
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
 import { supabase } from '../services/supabaseClient'
@@ -345,6 +345,21 @@ function SignInPage({ onSignUp, onStatus, notice }) {
     } finally { setBusy(false) }
   }
 
+  const [forgotOpen, setForgotOpen] = useState(false)
+  const [appReset, setAppReset] = useState(false)
+  const [otp, setOtp] = useState('')
+  const [newPw, setNewPw] = useState('')
+  const [newPw2, setNewPw2] = useState('')
+  const [appError, setAppError] = useState('')
+  const resetWithApp = async (e) => {
+    e.preventDefault(); setAppError('')
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setAppError('Type your email address above.')
+    if (newPw.length < 8) return setAppError('Choose a password of at least 8 characters.')
+    if (newPw !== newPw2) return setAppError('The two passwords are not the same.')
+    setBusy(true)
+    try { await resetWithAuthenticator(email, otp, newPw); await signIn(email, newPw) } // their account opens
+    catch (x) { setAppError(x.message) } finally { setBusy(false) }
+  }
   const forgot = async () => {
     setError(''); setInfo('')
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Type your email address above, then press Forgot password.')
@@ -370,8 +385,32 @@ function SignInPage({ onSignUp, onStatus, notice }) {
         <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy}>
           {busy ? <Loader2 size={18} className="s-spin" /> : <LogIn size={18} />} Sign in
         </button>
-        <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }} onClick={forgot}>Forgot password?</button>
+        <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }} onClick={() => { setForgotOpen(v => !v); setAppReset(false); setError(''); setInfo('') }} aria-expanded={forgotOpen}>Forgot password?</button>
+        {forgotOpen && !appReset && (
+          <div className="grid gap-2" style={{ marginTop: 10 }}>
+            <button type="button" className="s-btn s-btn-ghost" onClick={() => { setAppReset(true); setError(''); setInfo('') }}><KeyRound size={16} /> Use my authenticator app</button>
+            <button type="button" className="s-btn s-btn-ghost" onClick={forgot}>Email me a link</button>
+          </div>
+        )}
       </form>
+
+      {forgotOpen && appReset && (
+        <form onSubmit={resetWithApp} className="s-card" style={{ padding: 18, marginTop: 12 }}>
+          <div className="s-ink" style={{ fontWeight: 700 }}>Reset with your authenticator app</div>
+          <p className="s-muted" style={{ fontSize: 13.5, margin: '4px 0 10px' }}>Type your email in the box above, then the 6-digit code your app shows and a new password.</p>
+          <span className="s-label">Code from the app</span>
+          <input className="s-input" inputMode="numeric" autoComplete="one-time-code" maxLength={7} value={otp} onChange={e => setOtp(e.target.value.replace(/\D/g, ''))} placeholder="123456" required />
+          <span className="s-label" style={{ marginTop: 12, display: 'block' }}>New password (8+ characters)</span>
+          <input type="password" className="s-input" value={newPw} onChange={e => setNewPw(e.target.value)} autoComplete="new-password" required />
+          <span className="s-label" style={{ marginTop: 12, display: 'block' }}>Type it again</span>
+          <input type="password" className="s-input" value={newPw2} onChange={e => setNewPw2(e.target.value)} autoComplete="new-password" required />
+          {appError && <div className="s-alert s-alert-error" style={{ marginTop: 12 }}>{appError}</div>}
+          <button className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 14, padding: 14 }} disabled={busy || otp.length !== 6}>
+            {busy ? <Loader2 size={18} className="s-spin" /> : <KeyRound size={18} />} Save and sign in
+          </button>
+          <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 10, display: 'block', marginInline: 'auto' }} onClick={() => setAppReset(false)}>Back</button>
+        </form>
+      )}
 
       {GOOGLE_SIGN_IN && <>
       <button type="button" className="s-btn s-btn-ghost s-google-btn" style={{ width: '100%', padding: 14, marginTop: 12 }} onClick={continueWithGoogle} disabled={googleBusy}>
