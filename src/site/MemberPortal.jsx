@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { LogOut, Wallet, PieChart, TrendingUp, Sprout, RefreshCw, Megaphone, ChevronRight, LayoutDashboard, FileText, Target, ListChecks, UserRound, ArrowDownLeft, ArrowUpRight, MessageCircle, Repeat } from 'lucide-react'
 import { useMemberSession } from './useMemberSession'
-import { getPortalData, authenticatorStatus, authenticatorStart, authenticatorConfirm, authenticatorRemove } from './memberApi'
+import { getPortalData, savedPortalData, authenticatorStatus, authenticatorStart, authenticatorConfirm, authenticatorRemove } from './memberApi'
 import { QRCodeSVG } from 'qrcode.react'
 import { sheetMonths } from './memberLedger'
 import { orderStatus, isOpenOrder } from './MoneyOrders'
@@ -231,7 +231,7 @@ const TABS = [
 
 export default function MemberPortal() {
   const { member: session, logout } = useMemberSession()
-  const [data, setData] = useState(null)
+  const [data, setData] = useState(savedPortalData) // offline first: the saved copy shows at once
   const [error, setError] = useState('')
   const [tab, setTab] = useState('overview')
   const [month, setMonth] = useState('')

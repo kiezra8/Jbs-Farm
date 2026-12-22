@@ -5,11 +5,13 @@
 import { supabase } from '../services/supabaseClient'
 import { restoreFromSupabase, fetchAllSaccoFromSupabase } from '../services/supabaseSyncEngine'
 import { useMemberSession } from './useMemberSession'
+import { withOffline, peek, isNetworkError, offlineError } from './offline'
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // no 0/O, 1/I
 
 function fail(error, fallback) {
   if (!error) return
+  if (isNetworkError(error)) throw offlineError()
   const missing = error.code === 'PGRST205' || /schema cache|does not exist/i.test(error.message || '')
   if (missing) {
     console.warn('[member portal] Supabase table missing: run supabase/member_portal_schema.sql', error)
@@ -217,8 +219,16 @@ export async function loginWithGoogle() {
   return data.account
 }
 
+// Kept on the phone per member, so the app opens offline (see offline.js)
+const mine = (what) => `m:${what}:${useMemberSession.getState().member?.memberId || ''}`
+const asMember = (what, load) => withOffline(mine(what), load)
+
+// The member's account as last saved on this phone (shown at once while fresh data loads)
+export const savedPortalData = () => peek(mine('portal'))?.value || null
+
 // Everything the logged-in member owns, over all their financial years and categories
-export async function getPortalData() {
+export const getPortalData = () => asMember('portal', loadPortalData)
+async function loadPortalData() {
   const d = await callAsMember('member_portal')
   const member = d.records.find(r => r.id === d.memberId)
   if (!member) return { member: null }
@@ -242,16 +252,16 @@ export async function getPortalData() {
 }
 
 // ─── Savings goals (the logged-in member's own) ──────────────
-export const listGoals = async () => (await callAsMember('member_goals')).rows
+export const listGoals = () => asMember('goals', async () => (await callAsMember('member_goals')).rows)
 export const addGoal = ({ title, targetAmount, targetDate }) =>
   callAsMember('member_goal_add', { p_title: title, p_amount: targetAmount, p_date: targetDate })
 export const deleteGoal = (id) => callAsMember('member_goal_delete', { p_id: id })
 
 // ─── Chat: member side ───────────────────────────────────────
-export const getMyChat = () => callAsMember('member_chat') // { rows, orders }
+export const getMyChat = () => asMember('chat', () => callAsMember('member_chat')) // { rows, orders }
 export const sendMyMessage = (body) => callAsMember('member_chat_send', { p_body: body })
 export const markMyChatRead = () => callAsMember('member_chat_read')
-export const countMyUnread = async () => (await callAsMember('member_chat_unread')).count
+export const countMyUnread = () => asMember('unread', async () => (await callAsMember('member_chat_unread')).count)
 
 // Deposits, withdrawals and shares ordered in the chat (rules are in the database functions)
 export const placeOrder = (order) => callAsMember('member_order_place', { p_order: order })
@@ -304,9 +314,13 @@ export function subscribeChat(onChange) {
 
 // ─── Website media (videos / images / activities) ────────────
 export async function listMedia() {
-  const { data, error } = await supabase.from('siteMedia').select('*').order('createdAt', { ascending: false })
-  if (error) return [] // public page: fall back to built-in content
-  return data || []
+  try {
+    return await withOffline('siteMedia', async () => {
+      const { data, error } = await supabase.from('siteMedia').select('*').order('createdAt', { ascending: false })
+      if (error) throw error
+      return data || []
+    })
+  } catch { return [] } // public page: fall back to built-in content
 }
 export async function addMedia(item) {
   const { error } = await supabase.from('siteMedia').insert({ ...item, createdAt: new Date().toISOString() })

@@ -1,6 +1,7 @@
 // SACCO news / updates. Table + storage bucket: supabase/sacco_news_schema.sql
 import { supabase } from '../services/supabaseClient'
 import { compressImage } from './imageUtils'
+import { withOffline } from './offline'
 
 const BUCKET = 'sacco-news'
 export const MAX_VIDEO_MB = 50
@@ -14,7 +15,8 @@ function fail(error, fallback) {
 }
 
 /** Posts members can see right now, newest first. */
-export async function listActiveNews() {
+export const listActiveNews = () => withOffline('news', loadActiveNews)
+async function loadActiveNews() {
   const now = new Date().toISOString()
   const { data, error } = await supabase
     .from('saccoNews')
@@ -22,7 +24,7 @@ export async function listActiveNews() {
     .lte('visibleFrom', now)
     .or(`visibleUntil.is.null,visibleUntil.gt.${now}`)
     .order('visibleFrom', { ascending: false })
-  if (error) { console.warn('[news]', error); throw new Error('Updates could not be loaded. Please try again later.') }
+  if (error) { console.warn('[news]', error); throw Object.assign(new Error('Updates could not be loaded. Please try again later.'), { offline: /fetch|network/i.test(error.message || '') }) }
   return data || []
 }
 

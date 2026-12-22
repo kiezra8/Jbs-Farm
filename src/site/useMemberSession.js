@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
+import { clearMemberOffline } from './offline'
 
 // The logged-in member on this device (separate from the staff sign-in).
 export const useMemberSession = create(
@@ -17,6 +18,7 @@ export const useMemberSession = create(
       logout: (notice = '') => {
         const key = get().member?.accessCode
         if (key?.startsWith('S-')) supabase.rpc('member_logout', { p_token: key }).then(() => {}, () => {})
+        clearMemberOffline() // the member's saved account leaves the phone with them
         set({ member: null, notice })
       },
       clearNotice: () => set({ notice: '' }),

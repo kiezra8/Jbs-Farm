@@ -6,6 +6,7 @@ import { useAuthStore } from '../store/useAuthStore'
 import { supabase } from '../services/supabaseClient'
 import { checkSession, countMyUnread, subscribeChat } from './memberApi'
 import { SACCO_NAME, PRODUCTS } from './siteContent'
+import OfflineBanner from './OfflineBanner'
 import './site.css'
 
 export default function SiteLayout() {
@@ -91,6 +92,7 @@ export default function SiteLayout() {
         )}
       </header>
 
+      <OfflineBanner />
       <main className="s-main">
         <Outlet />
       </main>

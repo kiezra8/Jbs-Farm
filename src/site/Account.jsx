@@ -334,6 +334,26 @@ function ResetPassword() {
   )
 }
 
+// A link from an email opens in the email app's own browser, not in the installed app.
+// After a password reset there, send the member back to the app instead of signing in in that browser.
+const ANDROID_APP = 'com.jbsteam100mfsacco.app'
+const outsideAndroidApp = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) &&
+  !window.matchMedia?.('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://')
+const appLink = (path) => `intent://${window.location.host}${path}#Intent;scheme=https;package=${ANDROID_APP};` +
+  `S.browser_fallback_url=${encodeURIComponent(window.location.origin + path)};end`
+
+function BackToApp({ onStay }) {
+  return (
+    <div className="s-card" style={{ padding: 24, textAlign: 'center', maxWidth: 440, margin: '0 auto' }}>
+      <CheckCircle2 size={44} className="s-green" style={{ margin: '0 auto' }} />
+      <div className="s-h2" style={{ marginTop: 10 }}>Your new password is saved</div>
+      <p className="s-muted" style={{ fontSize: 14, marginTop: 6 }}>Go back to the JB's Team 100 app and sign in there with your email and new password.</p>
+      <a href={appLink('/account')} className="s-btn s-btn-primary" style={{ width: '100%', marginTop: 16, padding: 14 }}><LogIn size={18} /> Open the app</a>
+      <button type="button" className="s-link" style={{ background: 'none', border: 0, cursor: 'pointer', marginTop: 12, display: 'block', marginInline: 'auto' }} onClick={onStay}>No app? Sign in here instead</button>
+    </div>
+  )
+}
+
 function SignInPage({ onSignUp, onStatus, notice, onNeedsLogin }) {
   const [params, setParams] = useSearchParams()
   const { signIn, signInWithGoogle, sendPasswordReset, isAuthenticated, googleLogin, clearGoogleLogin } = useAuthStore()
@@ -408,6 +428,9 @@ function SignInPage({ onSignUp, onStatus, notice, onNeedsLogin }) {
     setCodeBusy(true); setCodeError(''); clearNotice()
     try { const r = await loginWithCode(code); if (r.needsLogin) onNeedsLogin({ code, memberName: r.memberName }); else login(r) } catch (x) { setCodeError(x.message) } finally { setCodeBusy(false) }
   }
+
+  const [stayHere, setStayHere] = useState(false)
+  if (params.get('reset') === '1' && !stayHere && outsideAndroidApp()) return <BackToApp onStay={() => setStayHere(true)} />
 
   return (
     <div style={{ maxWidth: 440, margin: '0 auto' }}>
