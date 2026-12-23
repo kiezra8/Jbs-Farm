@@ -175,6 +175,7 @@
 .jbs-site .s-pill-green { background: var(--s-green-100); color: var(--s-green-900) !important; }
 .jbs-site .s-pill-brown { background: var(--s-brown-100); color: var(--s-brown) !important; }
 .jbs-site .s-pill-amber { background: var(--s-amber-100); color: var(--s-amber) !important; }
+.jbs-site .s-pill-sky { background: var(--s-sky-100); color: #0b4f6c !important; }
 .jbs-site .s-pill-red   { background: var(--s-red-100); color: var(--s-red) !important; }
 
 /* Photo picker */

@@ -226,6 +226,8 @@ const asMember = (what, load) => withOffline(mine(what), load)
 // The member's account as last saved on this phone (shown at once while fresh data loads)
 export const savedPortalData = () => peek(mine('portal'))?.value || null
 
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+
 // Everything the logged-in member owns, over all their financial years and categories
 export const getPortalData = () => asMember('portal', loadPortalData)
 async function loadPortalData() {
@@ -233,7 +235,17 @@ async function loadPortalData() {
   const member = d.records.find(r => r.id === d.memberId)
   if (!member) return { member: null }
   const of = (rows, id, k) => rows.filter(r => r.memberId === id).reduce((s, r) => s + (Number(r[k]) || 0), 0)
-  const records = d.records.map(r => ({ id: r.id, label: r.sheetSource || 'My account', shares: of(d.shares, r.id, 'shareCount'), savings: of(d.savings, r.id, 'savingAmount'), admin: Number(r.admin) || 0 }))
+  // One record per financial year (or category sheet), with the member's categories in it
+  const records = d.records.map(r => {
+    const years = d.yearlySavings.filter(y => y.memberId === r.id)
+    return {
+      id: r.id, label: r.sheetSource || 'My account',
+      category: restoreFromSupabase('saccoMembers', r).category || [],
+      year: years.map(y => y.year).filter(Boolean).join(', '),
+      paidIn: years.reduce((s, y) => s + (Number(y.total) || MONTH_KEYS.reduce((m, k) => m + (Number(y[k]) || 0), 0)), 0), // monthly payments of that year
+      shares: of(d.shares, r.id, 'shareCount'), savings: of(d.savings, r.id, 'savingAmount'), admin: Number(r.admin) || 0,
+    }
+  })
   const sum = (rows, k) => rows.reduce((s, r) => s + (Number(r[k]) || 0), 0)
   const first = (k) => member[k] || d.records.find(r => r[k])?.[k] || ''
   return {

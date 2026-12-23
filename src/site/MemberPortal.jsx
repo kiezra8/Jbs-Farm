@@ -93,6 +93,71 @@ function MonthGrid({ data, onMonth }) {
   )
 }
 
+// Each financial year: the member's categories in it (Saving member, Pioneer, Investor)
+// and the money they have put into each
+const CATEGORY_PILL = { 'Saving Member': 's-pill-green', Pioneer: 's-pill-amber', Investor: 's-pill-sky' }
+const categoryName = (c) => (c === 'Saving Member' ? 'Saving member' : c)
+
+function YearLine({ title, sub, amount, strong }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '9px 0', borderTop: '1px solid var(--s-line)' }}>
+      <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+        <span className="s-ink" style={{ display: 'block', fontWeight: strong ? 700 : 600, fontSize: 14 }}>{title}</span>
+        {sub && <span className="s-muted" style={{ display: 'block', fontSize: 12.5 }}>{sub}</span>}
+      </span>
+      <span className={strong ? 's-green' : 's-ink'} style={{ fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0, fontSize: 14 }}>{amount}</span>
+    </div>
+  )
+}
+
+function PhaseLine({ inv }) {
+  const paid = Number(inv.investmentAmount) || 0
+  const target = Number(inv.programAmount) || 0
+  if (!isPhase(inv)) {
+    return <YearLine title="Pioneer" sub={`Part of your shares${target ? ` · target ${ugx(target)}` : ''}`} amount={ugx(paid)} />
+  }
+  const name = `${inv.investmentPhase || 'Investment club'} · ${inv.investorType || 'Investor'}`
+  return <YearLine title={`Investor: ${name}`} sub={`${target ? `Paid ${ugx(paid)} of ${ugx(target)}` : 'Paid so far'}${inv.name?.includes(' & ') ? ` · with ${inv.name}` : ''}`} amount={ugx(paid)} />
+}
+
+function FinancialYears({ data }) {
+  const { records, investments } = data
+  const ids = new Set(records.map(r => r.id))
+  const loose = investments.filter(i => !ids.has(i.memberId)) // held under a partner's record
+  return (
+    <div className="grid gap-3">
+      <div className="s-ink" style={{ fontWeight: 700, fontSize: 16, marginTop: 4 }}>My financial years</div>
+      {records.map(r => {
+        const phases = investments.filter(i => i.memberId === r.id)
+        const cats = [...new Set([...(r.category || []), ...(phases.some(isPhase) ? ['Investor'] : []), ...(phases.some(i => !isPhase(i)) ? ['Pioneer'] : [])])]
+        const phaseMoney = phases.filter(isPhase).reduce((s, i) => s + (Number(i.investmentAmount) || 0), 0)
+        const total = r.savings + r.shares * SHARE_PRICE + phaseMoney
+        return (
+          <div key={r.id} className="s-card" style={{ padding: '14px 16px 6px' }}>
+            <div className="s-ink" style={{ fontWeight: 700, fontSize: 15.5 }}>{r.label}{r.year ? <span className="s-muted" style={{ fontWeight: 500 }}> · {r.year}</span> : ''}</div>
+            <div className="flex gap-2" style={{ flexWrap: 'wrap', margin: '8px 0 6px' }}>
+              {cats.map(c => <span key={c} className={`s-pill ${CATEGORY_PILL[c] || 's-pill-green'}`}>{categoryName(c)}</span>)}
+            </div>
+            <div>
+              <YearLine title="Savings" sub={r.paidIn ? `Paid in monthly this year: ${ugx(r.paidIn)}` : 'Savings balance'} amount={ugx(r.savings)} />
+              <YearLine title="Shares" sub={`${r.shares} share${r.shares === 1 ? '' : 's'} at ${ugx(SHARE_PRICE)}`} amount={ugx(r.shares * SHARE_PRICE)} />
+              {phases.map(inv => <PhaseLine key={inv.id} inv={inv} />)}
+              {r.admin > 0 && <YearLine title="Admin fee" sub="Paid to the SACCO" amount={ugx(r.admin)} />}
+              <YearLine title="Total in this year" sub="Savings, shares and investments" amount={ugx(total)} strong />
+            </div>
+          </div>
+        )
+      })}
+      {loose.length > 0 && (
+        <div className="s-card" style={{ padding: '14px 16px 6px' }}>
+          <div className="s-ink" style={{ fontWeight: 700 }}>Investments held with a partner</div>
+          <div style={{ marginTop: 8 }}>{loose.map(inv => <PhaseLine key={inv.id} inv={inv} />)}</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const Stat = ({ icon: Icon, label, value, sub, onClick }) => (
   <button className="s-stat s-stat-btn" onClick={onClick}>
     <span className="s-stat-label flex items-center gap-1"><Icon size={14} /> {label}</span>
@@ -121,9 +186,9 @@ function Dashboard({ data, go }) {
         </div>
       )}
 
-      <div className="s-card" style={{ padding: 16 }}><MonthGrid data={data} onMonth={d => go('statement', d)} /></div>
+      <FinancialYears data={data} />
 
-      {investments.map(inv => <PhaseCard key={inv.id} inv={inv} />)}
+      <div className="s-card" style={{ padding: 16 }}><MonthGrid data={data} onMonth={d => go('statement', d)} /></div>
 
       <Link to="/news" className="s-card s-row-link">
         <span className="s-order-icon"><Megaphone size={17} /></span>

@@ -54,9 +54,9 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # every upload to Google Play needs a higher number. Version 10 was built on the SACCO computer,
+          # every upload to Google Play needs a higher number. Versions up to 11 were built on the SACCO computer,
           # so GitHub starts above it.
-          VERSION_CODE: ${{ github.run_number + 10 }}
+          VERSION_CODE: ${{ github.run_number + 20 }}
           VERSION_NAME: ${{ inputs.version_name }}
 
       - name: Remove the key from the build machine
