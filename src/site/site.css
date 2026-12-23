@@ -26,7 +26,7 @@
   background: var(--s-cream) !important;
   color: var(--s-ink) !important;
   font-family: 'Inter', system-ui, sans-serif;
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  padding-bottom: calc(84px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
   -webkit-font-smoothing: antialiased;
 }
 .jbs-site * { box-sizing: border-box; }
@@ -45,6 +45,7 @@
 /* ─── Top bar ─── */
 .jbs-site .s-topbar {
   position: sticky; top: 0; z-index: 30;
+  padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); /* keep clear of the phone's clock and battery bar */
   background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--s-line);
@@ -73,7 +74,7 @@
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
   background: var(--s-paper);
   border-top: 1px solid var(--s-line);
-  padding-bottom: env(safe-area-inset-bottom);
+  padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
   box-shadow: 0 -6px 24px rgba(23, 36, 28, 0.06);
 }
 .jbs-site .s-bottomnav-inner { display: grid; grid-template-columns: repeat(4, 1fr); max-width: 620px; margin: 0 auto; }
@@ -210,7 +211,7 @@
 .jbs-site .s-table tr:last-child td { border-bottom: 0 !important; }
 
 /* Chat (WhatsApp style) */
-.jbs-site .s-chat { display: flex; flex-direction: column; height: calc(100vh - 60px - 84px - env(safe-area-inset-bottom) - var(--offline-banner, 0px)); height: calc(100dvh - 60px - 84px - env(safe-area-inset-bottom) - var(--offline-banner, 0px));
+.jbs-site .s-chat { display: flex; flex-direction: column; height: calc(100vh - 60px - 84px - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - var(--offline-banner, 0px)); height: calc(100dvh - 60px - 84px - var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) - var(--offline-banner, 0px));
   max-width: 860px; padding: 0 !important; background-color: #efeae2;
   background-image: radial-gradient(rgba(11, 94, 53, .07) 1.2px, transparent 1.3px), radial-gradient(rgba(122, 75, 0, .05) 1.2px, transparent 1.3px);
   background-size: 26px 26px, 26px 26px; background-position: 0 0, 13px 13px; }
@@ -343,7 +344,7 @@ img.img-broken { visibility: hidden; }
 .jbs-site .s-order-effect { padding: 8px 12px; border-radius: 11px; background: var(--s-sky-100); font-size: 13.5px; }
 .jbs-site .s-order-cancel { display: block; margin: 8px auto 0; padding: 6px 10px; border: 0; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--s-red) !important; }
 .jbs-site .s-sheet { position: fixed; inset: 0; z-index: 60; background: rgba(13, 32, 42, 0.45); display: flex; align-items: flex-end; justify-content: center; }
-.jbs-site .s-sheet-box { width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; display: grid; gap: 14px; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 20px 20px 0 0; background: #fff; }
+.jbs-site .s-sheet-box { width: 100%; max-width: 480px; max-height: 92vh; overflow-y: auto; display: grid; gap: 14px; padding: 18px 16px calc(18px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))); border-radius: 20px 20px 0 0; background: #fff; }
 @media (min-width: 640px) { .jbs-site .s-sheet { align-items: center; } .jbs-site .s-sheet-box { border-radius: 20px; } }
 .jbs-site .s-choice { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; min-height: 48px; padding: 9px 12px; border-radius: 12px; border: 1.5px solid var(--s-line); background: #fff; cursor: pointer; text-align: left; }
 .jbs-site .s-choice.active { border-color: var(--s-sky-700); background: var(--s-sky-100); }
