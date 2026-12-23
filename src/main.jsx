@@ -2,6 +2,9 @@ import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.jsx'
 import './index.css'
+import { isNativeApp, setupNativeApp } from './native'
+
+setupNativeApp()
 
 // An image that fails to load is hidden instead of showing a broken-image icon.
 document.addEventListener('error', (e) => {
@@ -12,7 +15,9 @@ document.addEventListener('error', (e) => {
 // A new version of the website reaches the installed apps (Android, iPhone home screen) too:
 // look for it whenever the app comes back to the screen, and switch to it the next time
 // the user leaves the app, so nothing they are doing is interrupted.
-if ('serviceWorker' in navigator) {
+// The Play Store and App Store apps carry their own copy of the website, so they need no service worker.
+if ('serviceWorker' in navigator && !isNativeApp()) {
+  navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {})
   const hadVersion = !!navigator.serviceWorker.controller
   let newVersion = false
   navigator.serviceWorker.addEventListener('controllerchange', () => {

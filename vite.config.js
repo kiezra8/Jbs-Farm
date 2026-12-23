@@ -8,6 +8,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      injectRegister: false, // registered in src/main.jsx, on the website only (not in the phone apps)
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],
       manifest: {
         name: "JB's Team 100 Modern Farmers SACCO",

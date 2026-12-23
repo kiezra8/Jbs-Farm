@@ -7,6 +7,7 @@ import { signUp, loginWithCode, addLoginToCode, checkApplicationStatus, resetWit
 import { compressImage } from './imageUtils'
 import MemberPortal from './MemberPortal'
 import { supabase } from '../services/supabaseClient'
+import { isNativeApp } from '../native'
 
 // "Continue with Google" is switched off for now: set to true to show it again
 const GOOGLE_SIGN_IN = false
@@ -337,9 +338,10 @@ function ResetPassword() {
 // A link from an email opens in the email app's own browser, not in the installed app.
 // After a password reset there, send the member back to the app instead of signing in in that browser.
 const ANDROID_APP = 'com.jbsteam100'
-const outsideAndroidApp = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) &&
+const outsideAndroidApp = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) && !isNativeApp() &&
   !window.matchMedia?.('(display-mode: standalone)').matches && !document.referrer.startsWith('android-app://')
-const appLink = (path) => `intent://${window.location.host}${path}#Intent;scheme=https;package=${ANDROID_APP};` +
+// Opens the installed app (or this page, when the app is not installed)
+const appLink = (path) => `intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=${ANDROID_APP};` +
   `S.browser_fallback_url=${encodeURIComponent(window.location.origin + path)};end`
 
 function BackToApp({ onStay }) {

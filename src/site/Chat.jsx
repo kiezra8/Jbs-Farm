@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { Send, MessageCircle, LogIn, Loader2, ShoppingBasket, X } from 'lucide-react'
+import { MessageCircle, LogIn, Loader2, ShoppingBasket, X } from 'lucide-react'
 import { productBySlug } from './siteContent'
 import { useMemberSession } from './useMemberSession'
-import { getMyChat, sendMyMessage, markMyChatRead } from './memberApi'
+import { getMyChat, sendMyMessage, markMyChatRead, sendMyVoice, getMyVoice } from './memberApi'
 import { useAuthStore } from '../store/useAuthStore'
 import AdminChat from './AdminChat'
-import ChatRows from './ChatRows'
+import ChatRows, { ChatInput } from './ChatRows'
 import { OrderSheet, ORDER_BUTTONS } from './MoneyOrders'
 
 export default function Chat() {
@@ -53,6 +53,7 @@ function MemberChat() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
+  const [pending, setPending] = useState([]) // sent from this phone, not yet back from the SACCO's side
   const bottomRef = useRef(null)
 
   const load = async () => {
@@ -72,7 +73,7 @@ function MemberChat() {
     return () => clearInterval(t)
   }, [member?.memberId])
 
-  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end' }) }, [messages.length])
+  useEffect(() => { bottomRef.current?.scrollIntoView({ block: 'end' }) }, [messages.length, pending.length])
 
   if (!member) {
     return (
@@ -98,39 +99,44 @@ function MemberChat() {
     } catch (err) { setError(err.message) } finally { setSending(false) }
   }
 
-  const send = async (e) => {
-    e.preventDefault()
-    if (!text.trim() || sending) return
-    setSending(true)
-    try {
-      await sendMyMessage(text)
-      setText('')
-      await load()
-    } catch (err) { setError(err.message) } finally { setSending(false) }
+  // WhatsApp style: the message shows at once with a clock, then gets its ticks
+  const optimistic = async (msg, run, undo) => {
+    const tmp = { id: 'tmp-' + Date.now(), sender: 'member', createdAt: new Date().toISOString(), pending: true, ...msg }
+    setPending(p => [...p, tmp]); setError('')
+    try { await run(); await load() } catch (err) { setError(err.message); undo?.() } finally { setPending(p => p.filter(x => x.id !== tmp.id)) }
   }
+  const send = () => {
+    const body = text.trim()
+    if (!body) return
+    setText('')
+    optimistic({ body }, () => sendMyMessage(body), () => setText(body))
+  }
+  const sendVoice = (blob, secs) => optimistic({ body: 'Voice note', voicePending: true, voiceSeconds: Math.round(secs) }, () => sendMyVoice(blob, secs))
 
   return (
     <div className="s-wrap s-chat s-member">
-      <div style={{ paddingTop: 14 }}>
-        <div className="s-h2" style={{ fontSize: 20 }}>Chat with the SACCO</div>
-        <div className="s-muted" style={{ fontSize: 13 }}>Deposit, withdraw, buy shares or ask anything.</div>
+      <div className="s-chat-head">
+        <img src="/site/jbs-emblem.png" alt="" className="s-chat-avatar" />
+        <div style={{ minWidth: 0 }}>
+          <div className="s-chat-title">JB's Team 100 SACCO</div>
+          <div className="s-chat-sub">Deposit, withdraw, buy shares or ask anything</div>
+        </div>
+      </div>
+      <div className="s-chat-tools">
         <div className="s-quick" role="group" aria-label="Place an order">
           {ORDER_BUTTONS.map(({ key, label, Icon }) => <button key={key} onClick={() => setParams({ do: key }, { replace: true })}><Icon size={16} /> {label}</button>)}
         </div>
       </div>
       <div className="s-chat-scroll">
         
-        {!loading && messages.length === 0 && <div className="s-empty">No messages yet. Send the SACCO your first message.</div>}
-        <ChatRows messages={messages} orders={orders} side="member" onDone={load} />
+        {!loading && messages.length === 0 && !pending.length && <div className="s-chat-day" style={{ marginTop: 24 }}>No messages yet. Send the SACCO your first message.</div>}
+        <ChatRows messages={[...messages, ...pending]} orders={orders} side="member" onDone={load} loadVoice={getMyVoice} />
         <div ref={bottomRef} />
       </div>
       {error && <div className="s-alert s-alert-error" style={{ marginBottom: 8 }}>{error}</div>}
       {ORDER_BUTTONS.some(b => b.key === action) && <OrderSheet key={action} action={action} investmentId={params.get('phase')} onClose={closeOrder} onPlaced={async () => { closeOrder(); await load() }} />}
       {orderProduct && <ProductOrder product={orderProduct} onSend={sendOrder} onClose={closeOrder} sending={sending} />}
-      <form className="s-chat-input" onSubmit={send}>
-        <input className="s-input" value={text} onChange={e => setText(e.target.value)} placeholder="Type a message…" maxLength={2000} />
-        <button className="s-btn s-btn-primary" disabled={!text.trim() || sending} aria-label="Send"><Send size={18} /></button>
-      </form>
+      <ChatInput value={text} onChange={setText} onSend={send} onVoice={sendVoice} />
     </div>
   )
 }

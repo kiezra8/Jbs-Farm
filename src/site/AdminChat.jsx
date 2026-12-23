@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Send, ArrowLeft, Search, Plus } from 'lucide-react'
-import { listMessages, sendMessage, markChatRead, subscribeChat, listAccounts, listOrders } from './memberApi'
-import ChatRows from './ChatRows'
+import { ArrowLeft, Search, Plus, Mic } from 'lucide-react'
+import { listMessages, sendMessage, markChatRead, subscribeChat, listAccounts, listOrders, sendVoice, getVoice } from './memberApi'
+import ChatRows, { ChatInput } from './ChatRows'
 import { needsAdmin } from './MoneyOrders'
 
 const timeOf = (iso) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -16,7 +16,7 @@ export default function AdminChat() {
   const [q, setQ] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const [sending, setSending] = useState(false)
+  const [pending, setPending] = useState([])
   const bottomRef = useRef(null)
 
   const load = async () => {
@@ -55,14 +55,21 @@ export default function AdminChat() {
     if (!active) return
     if (thread.some(m => m.sender === 'member' && !m.readByAdmin)) markChatRead(active).then(load)
     bottomRef.current?.scrollIntoView({ block: 'end' })
-  }, [active, thread.length])
+  }, [active, thread.length, pending.length])
 
-  const send = async (e) => {
-    e.preventDefault()
-    if (!text.trim() || !active || sending) return
-    setSending(true)
-    try { await sendMessage(active, text); setText(''); await load() } catch (x) { setError(x.message) } finally { setSending(false) }
+  // Shows at once with a clock, then gets its ticks (WhatsApp style)
+  const optimistic = async (msg, run, undo) => {
+    const tmp = { id: 'tmp-' + Date.now(), memberId: active, sender: 'admin', createdAt: new Date().toISOString(), pending: true, ...msg }
+    setPending(p => [...p, tmp]); setError('')
+    try { await run(); await load() } catch (x) { setError(x.message); undo?.() } finally { setPending(p => p.filter(m => m.id !== tmp.id)) }
   }
+  const send = () => {
+    const body = text.trim(), to = active
+    if (!body || !to) return
+    setText('')
+    optimistic({ body }, () => sendMessage(to, body), () => setText(body))
+  }
+  const sendVoiceNote = (blob, secs) => { const to = active; optimistic({ body: 'Voice note', voicePending: true, voiceSeconds: Math.round(secs) }, () => sendVoice(to, blob, secs)) }
 
   const startable = q.trim()
     ? accounts
@@ -74,20 +81,18 @@ export default function AdminChat() {
   if (active) {
     return (
       <div className="s-wrap s-chat">
-        <div style={{ paddingTop: 14, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <button className="s-menubtn" style={{ marginLeft: 0 }} onClick={() => setActive(null)} aria-label="Back to conversations"><ArrowLeft size={18} /></button>
-          <div className="s-h2" style={{ fontSize: 20 }}>{nameOf(active)}</div>
+        <div className="s-chat-head">
+          <button className="s-chat-back" onClick={() => setActive(null)} aria-label="Back to conversations"><ArrowLeft size={20} /></button>
+          <span className="s-chat-avatar s-chat-initial">{nameOf(active).trim().charAt(0).toUpperCase()}</span>
+          <div style={{ minWidth: 0 }}><div className="s-chat-title">{nameOf(active)}</div><div className="s-chat-sub">Member</div></div>
         </div>
         <div className="s-chat-scroll">
-          {thread.length === 0 && <div className="s-empty">No messages yet.</div>}
-          <ChatRows messages={thread} orders={orders} side="admin" onDone={load} payDetails={payDetails} />
+          {thread.length === 0 && !pending.length && <div className="s-chat-day" style={{ marginTop: 24 }}>No messages yet.</div>}
+          <ChatRows messages={[...thread, ...pending.filter(m => m.memberId === active)]} orders={orders} side="admin" onDone={load} payDetails={payDetails} loadVoice={getVoice} />
           <div ref={bottomRef} />
         </div>
         {error && <div className="s-alert s-alert-error" style={{ marginBottom: 8 }}>{error}</div>}
-        <form className="s-chat-input" onSubmit={send}>
-          <input className="s-input" value={text} onChange={e => setText(e.target.value)} placeholder="Reply…" maxLength={2000} autoFocus />
-          <button className="s-btn s-btn-primary" disabled={!text.trim() || sending} aria-label="Send"><Send size={18} /></button>
-        </form>
+        <ChatInput value={text} onChange={setText} onSend={send} onVoice={sendVoiceNote} placeholder="Reply" autoFocus />
       </div>
     )
   }
@@ -122,7 +127,7 @@ export default function AdminChat() {
             <span style={{ flex: 1, minWidth: 0 }}>
               <span className="s-ink" style={{ display: 'block', fontWeight: t.unread ? 700 : 600, fontSize: 15 }}>{nameOf(t.memberId)}</span>
               <span className="s-muted" style={{ display: 'block', fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {t.last.sender === 'admin' ? 'You: ' : ''}{t.last.body}
+                {t.last.sender === 'admin' ? 'You: ' : ''}{t.last.voiceId ? <><Mic size={13} style={{ verticalAlign: -2 }} /> Voice note ({Math.floor((t.last.voiceSeconds || 0) / 60)}:{String((t.last.voiceSeconds || 0) % 60).padStart(2, '0')})</> : t.last.body}
               </span>
             </span>
             <span style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 4, flexShrink: 0 }}>

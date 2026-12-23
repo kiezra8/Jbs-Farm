@@ -261,6 +261,22 @@ export const deleteGoal = (id) => callAsMember('member_goal_delete', { p_id: id 
 export const getMyChat = () => asMember('chat', () => callAsMember('member_chat')) // { rows, orders }
 export const sendMyMessage = (body) => callAsMember('member_chat_send', { p_body: body })
 export const markMyChatRead = () => callAsMember('member_chat_read')
+
+// Voice notes (supabase/chat_voice.sql): the sound is fetched only when someone presses play
+const blobToBase64 = (blob) => new Promise((resolve, reject) => {
+  const r = new FileReader()
+  r.onload = () => resolve(String(r.result).split(',')[1] || '')
+  r.onerror = () => reject(new Error('The voice note could not be read.'))
+  r.readAsDataURL(blob)
+})
+const cleanMime = (blob) => (blob.type || 'audio/webm').split(';')[0]
+export async function sendMyVoice(blob, seconds) {
+  await callAsMember('member_chat_send_voice', { p_audio: await blobToBase64(blob), p_mime: cleanMime(blob), p_seconds: Math.round(seconds) })
+}
+export async function getMyVoice(id) {
+  const v = await callAsMember('member_chat_voice', { p_id: id })
+  return `data:${v.mime};base64,${v.data}`
+}
 export const countMyUnread = () => asMember('unread', async () => (await callAsMember('member_chat_unread')).count)
 
 // Deposits, withdrawals and shares ordered in the chat (rules are in the database functions)
@@ -297,6 +313,22 @@ export async function sendMessage(memberId, body) {
     memberId, sender: 'admin', body: text, readByAdmin: true, readByMember: false, createdAt: new Date().toISOString(),
   })
   fail(error, 'Message not sent')
+}
+
+export async function sendVoice(memberId, blob, seconds) {
+  const { data: v, error } = await supabase.from('chatVoice')
+    .insert({ memberId, mime: cleanMime(blob), data: await blobToBase64(blob) }).select('id').single()
+  fail(error, 'Voice note not sent')
+  const { error: e2 } = await supabase.from('chatMessages').insert({
+    memberId, sender: 'admin', body: 'Voice note', voiceId: v.id, voiceSeconds: Math.max(1, Math.round(seconds)),
+    readByAdmin: true, readByMember: false, createdAt: new Date().toISOString(),
+  })
+  fail(e2, 'Voice note not sent')
+}
+export async function getVoice(id) {
+  const { data, error } = await supabase.from('chatVoice').select('mime, data').eq('id', id).single()
+  fail(error, 'The voice note could not be loaded')
+  return `data:${data.mime};base64,${data.data}`
 }
 
 export async function markChatRead(memberId) {

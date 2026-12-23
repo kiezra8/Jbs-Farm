@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WifiOff } from 'lucide-react'
 import { useOffline } from './offline'
 
@@ -17,9 +17,18 @@ export default function OfflineBanner() {
     window.addEventListener('online', on); window.addEventListener('offline', off)
     return () => { window.removeEventListener('online', on); window.removeEventListener('offline', off) }
   }, [])
-  if (online && !savedAt) return null
+  const box = useRef(null)
+  const show = !online || !!savedAt
+  // Full-height screens (the chat) leave room for this notice
+  useLayoutEffect(() => {
+    const set = () => document.documentElement.style.setProperty('--offline-banner', show && box.current ? box.current.offsetHeight + 'px' : '0px')
+    set()
+    window.addEventListener('resize', set)
+    return () => { window.removeEventListener('resize', set); document.documentElement.style.setProperty('--offline-banner', '0px') }
+  }, [show, savedAt, online])
+  if (!show) return null
   return (
-    <div role="status" style={{ background: '#fff7e6', borderBottom: '1px solid #f3dca8', color: '#7a4b00', fontSize: 13, padding: '8px 14px', display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
+    <div ref={box} role="status" style={{ background: '#fff7e6', borderBottom: '1px solid #f3dca8', color: '#7a4b00', fontSize: 13, padding: '8px 14px', display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'center', textAlign: 'center' }}>
       <WifiOff size={15} style={{ flexShrink: 0 }} />
       <span>
         {online ? 'Could not reach the SACCO.' : "You're offline."}

@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { supabase } from '../services/supabaseClient'
+import { siteOrigin } from '../native'
 import { loginWithGoogle, loginWithPassword, memberAuthBusy, holdMemberAuth, cleanEmail } from '../site/memberApi'
 import { useMemberSession } from '../site/useMemberSession'
 import { openedFromResetLink, emailLinkError } from '../services/supabaseClient'
@@ -95,7 +96,7 @@ export const useAuthStore = create(
       signInWithGoogle: async () => {
         const { error } = await supabase.auth.signInWithOAuth({
           provider: 'google',
-          options: { redirectTo: `${window.location.origin}/account?google=1`, queryParams: { prompt: 'select_account' } },
+          options: { redirectTo: `${siteOrigin()}/account?google=1`, queryParams: { prompt: 'select_account' } },
         })
         if (error) throw new Error(error.message)
       },
@@ -108,7 +109,7 @@ export const useAuthStore = create(
       sendPasswordReset: async (email, back = '/login') => {
         const mail = cleanEmail(email)
         if (!mail) throw new Error('Type your email address first.')
-        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${window.location.origin}${back}` })
+        const { error } = await supabase.auth.resetPasswordForEmail(mail, { redirectTo: `${siteOrigin()}${back}` })
         if (error) throw new Error(/rate|seconds/i.test(error.message) ? 'A link was sent a moment ago. Please wait a minute and try again.' : error.message)
       },
 
