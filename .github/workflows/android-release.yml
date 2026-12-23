@@ -48,15 +48,17 @@ jobs:
 
       - name: Build the signed bundle
         working-directory: android
-        run: chmod +x gradlew && ./gradlew bundleRelease --no-daemon
+        # every upload to Google Play needs a higher number. Versions up to 11 were built on the SACCO computer,
+        # so GitHub's builds start at 21.
+        run: |
+          export VERSION_CODE=$((GITHUB_RUN_NUMBER + 20))
+          echo "Version code $VERSION_CODE"
+          chmod +x gradlew && ./gradlew bundleRelease --no-daemon
         env:
           ANDROID_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          # every upload to Google Play needs a higher number. Versions up to 11 were built on the SACCO computer,
-          # so GitHub starts above it.
-          VERSION_CODE: ${{ github.run_number + 20 }}
           VERSION_NAME: ${{ inputs.version_name }}
 
       - name: Remove the key from the build machine
